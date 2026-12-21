@@ -56,9 +56,9 @@ Features need a paid, capable AI; content can keep coming after 10 Nov through t
 - [x] **PYQ Bank**: JEE Advanced/IIT-JEE and JEE Main PYQs, chapter-wise or year-wise; groups (topic, year, paper/shift, chapter), filters (type, level, years, status, bookmarks, syllabus), own pick, jump grid, time per question, solution shown after right and wrong answers
 - [x] Wide maths and pictures in options no longer widen the page (practice and CBT too)
 
-## Next (his wish, 22 Dec)
+## Dropped by Uttam (22 Dec)
 
-- [ ] Written solutions (steps, formula, reasoning, several and faster methods) for PYQs: JEE Main has none yet, JEE Advanced about 1,050 without. They go in each question's `solution`; the PYQ Bank already shows them
+- Writing solutions for all PYQs: cancelled, too much of his usage limit before JEE Main. Don't start it unless he asks.
 
 ## Waiting on Uttam
 
