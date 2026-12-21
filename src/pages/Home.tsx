@@ -1,16 +1,15 @@
+import { useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Atom, CalendarClock, ChevronRight, ClipboardPlus, Download, Flame, FlaskConical, Landmark, NotebookPen, ShieldCheck, Sigma, Target } from 'lucide-react'
 import { SUBJECTS, type SubjectId } from '../content/syllabus'
-import { subjectTotals, useChapterStats, useChapters, useContentCounts, useToday } from '../db/queries'
+import { subjectTotals, useChapterStats, useChapters, useContentCounts, useGaltiCount, useToday } from '../db/queries'
 import { setSetting, useSettings } from '../db/settings'
 import { Bar, Button, Ring } from '../ui/kit'
 import { Logo } from '../ui/Logo'
 import { InstallHelp, isInstalled } from '../ui/install'
-import { useLiveQuery } from 'dexie-react-hooks'
-import { db } from '../db/db'
-import { reviewCounts } from '../engine/review'
+import { useReviewCounts } from '../engine/review'
 import { BANK_IDS, BANKS } from '../engine/pyq'
-import { usePyqTotals } from './pyq/data'
+import { usePyqTotals, warmPyqBanks } from './pyq/data'
 
 export const SUBJECT_ICON: Record<SubjectId, typeof Atom> = { phy: Atom, chem: FlaskConical, math: Sigma }
 export const SUBJECT_COLOR: Record<SubjectId, string> = { phy: 'var(--phy)', chem: 'var(--chem)', math: 'var(--math)' }
@@ -34,12 +33,18 @@ export function HomePage() {
   const chapters = useChapters()
   const stats = useChapterStats()
   const counts = useContentCounts()
-  const galtiActive = useLiveQuery(() => db.galti.where('status').equals('active').count(), [], 0)
-  const review = useLiveQuery(reviewCounts, [], { all: 0, care: 0 })
+  const galtiActive = useGaltiCount()
+  const review = useReviewCounts()
   const pyq = usePyqTotals()
+  const hasPyq = !!pyq && pyq.ja.total + pyq.jm.total > 0
+  useEffect(() => {
+    if (!hasPyq) return
+    const t = setTimeout(() => void warmPyqBanks().catch(() => {}), 400)
+    return () => clearTimeout(t)
+  }, [hasPyq])
   const nav = useNavigate()
   const days = daysUntil(settings.examDate)
-  const backupDue = counts.questions > 0 && Date.now() - (settings.lastBackupAt || settings.installedAt || Date.now()) > 7 * 864e5
+  const backupDue = !!counts?.questions && Date.now() - (settings.lastBackupAt || settings.installedAt || Date.now()) > 7 * 864e5
 
   return (
     <div className="home">
@@ -117,7 +122,7 @@ export function HomePage() {
         </div>
       </section>
 
-      {pyq && pyq.ja.total + pyq.jm.total > 0 && (
+      {pyq && hasPyq && (
         <section>
           <h2 className="section-title">PYQ Bank</h2>
           <div className="quick-grid">
@@ -154,7 +159,7 @@ export function HomePage() {
                 <div className="subject-body">
                   <h3>{s.name}</h3>
                   <p className="muted small">
-                    {nCh} chapters · {t.done}/{t.total} Qs
+                    {nCh} chapters · {stats ? `${t.done}/${t.total}` : '…'} Qs
                   </p>
                   <Bar value={t.done} max={t.total} />
                 </div>
@@ -189,7 +194,7 @@ export function HomePage() {
         </div>
       </section>
 
-      {counts.questions + counts.remember === 0 && (
+      {counts && counts.questions + counts.remember === 0 && (
         <section className="card onboarding">
           <h2>No content yet</h2>
           <p className="muted">

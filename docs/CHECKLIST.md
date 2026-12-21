@@ -54,6 +54,7 @@ Features need a paid, capable AI; content can keep coming after 10 Nov through t
 ## Done (22 Dec)
 
 - [x] **PYQ Bank**: JEE Advanced/IIT-JEE and JEE Main PYQs, chapter-wise or year-wise; groups (topic, year, paper/shift, chapter), filters (type, level, years, status, bookmarks, syllabus), own pick, jump grid, time per question, solution shown after right and wrong answers
+- [x] Speed: every screen opens with its last known content at once and refreshes quietly (Home start 6 s → 0.4 s, going back 3 s → instant, in the slowed-down test with all 303 packs)
 - [x] Wide maths and pictures in options no longer widen the page (practice and CBT too)
 
 ## Dropped by Uttam (22 Dec)

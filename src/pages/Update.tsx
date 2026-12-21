@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useLiveQuery } from 'dexie-react-hooks'
+import { useLive } from '../db/live'
 import { AlertTriangle, ChevronRight, ClipboardCheck, ClipboardCopy, ClipboardPaste, CloudDownload, FileUp, HardDrive, PackageCheck, Sparkles, Trash2 } from 'lucide-react'
 import { db } from '../db/db'
 import { useSettings } from '../db/settings'
@@ -9,14 +9,14 @@ import { allChapters, commitPack, preparePack, readPackSource, removePack, type 
 import { compareWithInstalled, downloadPack, fetchIndex, type RemoteStatus } from '../content/sync'
 import { packPrompt } from '../content/prompt'
 import { DEMO_PACK } from '../content/demo'
-import { reviewCounts } from '../engine/review'
+import { useReviewCounts } from '../engine/review'
 import { Button, Empty, Sheet, TopBar, formatBytes, toast } from '../ui/kit'
 
 export function UpdatePage() {
   const settings = useSettings()
   const chapters = useChapters()
-  const packs = useLiveQuery(() => db.packs.orderBy('importedAt').reverse().toArray(), [])
-  const review = useLiveQuery(reviewCounts, [], { all: 0, care: 0 })
+  const packs = useLive('packs', async () => (await db.packs.toArray()).sort((a, b) => b.importedAt - a.importedAt))
+  const review = useReviewCounts()
   const [paste, setPaste] = useState('')
   const [preview, setPreview] = useState<PackPreview>()
   const [via, setVia] = useState<'file' | 'paste'>('paste')
@@ -280,11 +280,7 @@ function PreviewBody({ preview, onAdd, busy }: { preview: PackPreview; onAdd: ()
 
 function StorageCard() {
   const [est, setEst] = useState<{ usage: number; quota: number; persisted: boolean }>()
-  const mediaBytes = useLiveQuery(async () => {
-    let n = 0
-    await db.media.each((m) => (n += m.bytes))
-    return n
-  }, [])
+  const pictures = useLive('media-count', () => db.media.count())
   const refresh = async () => {
     const e = await navigator.storage?.estimate?.()
     const persisted = (await navigator.storage?.persisted?.()) ?? false
@@ -292,7 +288,7 @@ function StorageCard() {
   }
   useEffect(() => {
     refresh()
-  }, [mediaBytes])
+  }, [pictures])
   return (
     <section className="card">
       <h2 className="card-title">
@@ -302,7 +298,7 @@ function StorageCard() {
         <>
           <p>
             Using <b>{formatBytes(est.usage)}</b>
-            {est.quota ? ` of about ${formatBytes(est.quota)} allowed` : ''} · images {formatBytes(mediaBytes ?? 0)}
+            {est.quota ? ` of about ${formatBytes(est.quota)} allowed` : ''}{pictures ? ` · ${pictures} pictures` : ''}
           </p>
           <p className="small">
             {est.persisted ? (

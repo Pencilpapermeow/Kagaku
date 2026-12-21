@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { useLiveQuery } from 'dexie-react-hooks'
+import { useLive } from '../db/live'
 import { Bookmark, ChevronRight, CircleHelp, GraduationCap, ImagePlus, NotebookPen, PenLine, Play, RotateCw, StickyNote, Sun, Trash2 } from 'lucide-react'
 import { db, GALTI_REASONS, GALTI_REASON_LABEL, type GaltiReason, type GaltiRow, type QuestionRow } from '../db/db'
 import { useChapters } from '../db/queries'
@@ -41,7 +41,7 @@ export function NotebooksPage() {
 }
 
 function useQuestionMap(ids: string[], galti?: GaltiRow[]) {
-  return useLiveQuery(async () => {
+  return useLive(`questions:${ids.join('|')}`, async () => {
     const rows = await db.questions.bulkGet(ids)
     const m = new Map<string, Question>()
     ids.forEach((id, i) => {
@@ -49,7 +49,7 @@ function useQuestionMap(ids: string[], galti?: GaltiRow[]) {
       if (q) m.set(id, q)
     })
     return m
-  }, [ids.join('|')])
+  }, { heavy: true })
 }
 
 export function QuestionSnippet({ q }: { q?: Question }) {
@@ -97,7 +97,7 @@ export function GaltiList({ chapter }: { chapter?: string }) {
   const [subject, setSubject] = useState<string>('')
   const [reason, setReason] = useState<string>('')
   const [adding, setAdding] = useState(false)
-  const all = useLiveQuery(() => (chapter ? db.galti.where('chapter').equals(chapter).toArray() : db.galti.toArray()), [chapter])
+  const all = useLive(`galti:${chapter ?? ''}`, () => (chapter ? db.galti.where('chapter').equals(chapter).toArray() : db.galti.toArray()))
   const rows = useMemo(
     () =>
       (all ?? [])
@@ -221,9 +221,9 @@ function QuestionList({ kind }: { kind: 'bookmarks' | 'doubtful' }) {
   const nav = useNavigate()
   const chapters = useChapters()
   const name = useMemo(() => new Map(chapters.map((c) => [c.id, c.name])), [chapters])
-  const ids = useLiveQuery(
+  const ids = useLive(
+    `list:${kind}`,
     async () => (kind === 'bookmarks' ? (await db.bookmarks.orderBy('at').reverse().toArray()).map((b) => b.qid) : (await db.qmeta.where('keyStatus').equals('doubtful').toArray()).map((m) => m.qid)),
-    [kind],
   )
   const qmap = useQuestionMap(ids ?? [])
   if (!ids) return null
@@ -276,16 +276,16 @@ function QuestionList({ kind }: { kind: 'bookmarks' | 'doubtful' }) {
 function AllNotes() {
   const chapters = useChapters()
   const name = useMemo(() => new Map(chapters.map((c) => [c.id, c.name])), [chapters])
-  const notes = useLiveQuery(() => db.notes.orderBy('at').reverse().toArray(), [])
+  const notes = useLive('all-notes', () => db.notes.orderBy('at').reverse().toArray())
   // Handwritten cards: how many per chapter (the cards themselves open in the chapter).
-  const ink = useLiveQuery(async () => {
+  const ink = useLive('ink-chapters', async () => {
     const m = new Map<string, { n: number; last: number }>()
     await db.ink.each((r) => {
       const c = m.get(r.chapter) ?? { n: 0, last: 0 }
       m.set(r.chapter, { n: c.n + 1, last: Math.max(c.last, r.updatedAt) })
     })
     return [...m.entries()].sort((a, b) => b[1].last - a[1].last)
-  }, [])
+  })
   if (!notes || !ink) return null
   if (!notes.length && !ink.length)
     return (

@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { useLiveQuery } from 'dexie-react-hooks'
+import { useLive } from '../db/live'
 import { BookOpen, Brain, EyeOff, Eye, Landmark, ListChecks, NotebookPen, PenLine, Play, Sparkles, StickyNote, Trash2 } from 'lucide-react'
 import { db, newNoteUid, type RememberRow } from '../db/db'
 import { useChapter, useChapterStats } from '../db/queries'
@@ -26,7 +26,7 @@ export function ChapterPage() {
   const [params, setParams] = useSearchParams()
   const tab = (params.get('tab') as Tab) || 'remember'
   const stats = useChapterStats()?.get(cid)
-  const notesCount = useLiveQuery(async () => (await db.notes.where('chapter').equals(cid).count()) + (await db.ink.where('chapter').equals(cid).count()), [cid])
+  const notesCount = useLive(`notes-count:${cid}`, async () => (await db.notes.where('chapter').equals(cid).count()) + (await db.ink.where('chapter').equals(cid).count()))
   if (!ch) return <TopBar title="Chapter not found" />
   const unit = getSubject(ch.subject).units.find((u) => u.id === ch.unit)?.name
 
@@ -52,7 +52,7 @@ export function ChapterPage() {
 }
 
 function RememberTab({ chapter }: { chapter: string }) {
-  const items = useLiveQuery(() => db.remember.where('chapter').equals(chapter).toArray(), [chapter])
+  const items = useLive(`remember:${chapter}`, () => db.remember.where('chapter').equals(chapter).toArray(), { heavy: true })
   const [hide, setHide] = useState(false)
   const groups = useMemo(() => {
     const m = new Map<string, RememberRow[]>()
@@ -191,7 +191,7 @@ export function RememberCard({ r, hide }: { r: RememberRow; hide: boolean }) {
 
 function PracticeTab({ chapter }: { chapter: string }) {
   const nav = useNavigate()
-  const data = useLiveQuery(async () => {
+  const data = useLive(`practice:${chapter}`, async () => {
     const [qs, rem, galti] = await Promise.all([
       db.questions.where('chapter').equals(chapter).toArray(),
       db.remember.where('chapter').equals(chapter).toArray(),
@@ -208,7 +208,7 @@ function PracticeTab({ chapter }: { chapter: string }) {
       if (b) pyq[b]++
     }
     return { questions: qs.length, pyq, generated: facts, galti, formats: [...formats.entries()] }
-  }, [chapter])
+  })
   const settings = useSettings()
   const level = clampLevel(settings.practiceLevels?.[levelKey([chapter])] ?? 1)
   const go = (m: string, f?: string) => nav(`/practice?c=${encodeURIComponent(chapter)}&m=${m}${f ? `&f=${f}` : ''}`)
@@ -276,8 +276,8 @@ function PracticeTab({ chapter }: { chapter: string }) {
 
 function NotesTab({ chapter }: { chapter: string }) {
   const nav = useNavigate()
-  const notes = useLiveQuery(() => db.notes.where('chapter').equals(chapter).reverse().sortBy('at'), [chapter])
-  const ink = useLiveQuery(() => chapterInk(chapter), [chapter])
+  const notes = useLive(`notes:${chapter}`, () => db.notes.where('chapter').equals(chapter).reverse().sortBy('at'))
+  const ink = useLive(`ink:${chapter}`, () => chapterInk(chapter), { heavy: true })
   const [text, setText] = useState('')
   const [hide, setHide] = useState(false)
   const add = async () => {

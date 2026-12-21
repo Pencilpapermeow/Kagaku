@@ -61,6 +61,12 @@ Ids:
 
 Chapters: `src/content/syllabus.ts` is the built-in registry; packs may add or override chapters (`chapters` in the pack). **Never change a chapter id once content uses it** — change `name`, or add the old id to `aliases`.
 
+## Speed with 17,000+ questions (22 Dec)
+
+- Screens read through `useLive(key, query)` (`src/db/live.ts`), not bare `useLiveQuery`: the last known answer shows at once and the fresh one replaces it. `persist` also keeps it in `localStorage` (`kagaku:last:*`) for the next start; never persist secrets (`useSettings` strips the token and key).
+- Never read every question for a screen. Counts use `count()` and whole id lists (`primaryKeys()`), both one native call; `.keys()`, `.each()` and `.filter()` walk entry by entry, which takes seconds on the iPad. Dexie v5 indexes `verified` and `uncertain` for the review counts.
+- Search builds its index only when he types, in small steps (`engine/search.ts`). The review screen loads a few dozen items at a time.
+
 ## Main flows
 
 - **Import** (`content/importer.ts`): `readPackSource` (JSON text, AI reply with ```json fences, or zip) → `preparePack` (zod + cross-checks: answers exist among options, chapters exist, passages/papers resolve, images present, duplicates) → preview in the Update Center → `commitPack` in one transaction (replaces an older copy of the same pack). `removePack` drops content only; progress stays.

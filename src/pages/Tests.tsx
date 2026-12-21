@@ -1,7 +1,8 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { useLiveQuery } from 'dexie-react-hooks'
+import { useLive } from '../db/live'
 import { ChevronRight, ClipboardPlus, FileText, History, ImageOff, Loader2, NotebookPen, ScanLine, Timer, Trash2 } from 'lucide-react'
 import { db } from '../db/db'
+import { useGaltiCount } from '../db/queries'
 import { createTest } from '../engine/cbt'
 import { resolveScheme } from '../engine/marking'
 import { buildPractice, questionsByIds } from '../engine/session'
@@ -11,10 +12,10 @@ import type { UserPaperRow } from '../paper/types'
 
 export function TestsPage() {
   const nav = useNavigate()
-  const papers = useLiveQuery(() => db.papers.toArray(), [])
-  const tests = useLiveQuery(() => db.tests.orderBy('createdAt').reverse().limit(30).toArray(), [])
-  const galti = useLiveQuery(() => db.galti.where('status').equals('active').count(), [], 0)
-  const myPapers = useLiveQuery(() => db.userPapers.orderBy('createdAt').reverse().toArray(), [])
+  const papers = useLive('papers', () => db.papers.toArray())
+  const tests = useLive('tests', () => db.tests.orderBy('createdAt').reverse().limit(30).toArray())
+  const galti = useGaltiCount()
+  const myPapers = useLive('my-papers', () => db.userPapers.orderBy('createdAt').reverse().toArray())
 
   const startPaper = async (paperId: string) => {
     const p = await db.papers.get(paperId)

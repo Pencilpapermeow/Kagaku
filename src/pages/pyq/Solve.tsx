@@ -11,7 +11,7 @@ import { useSettings } from '../../db/settings'
 import { useChapter } from '../../db/queries'
 import { FORMAT_LABEL, type Question } from '../../content/schema'
 import { answerInWords, check, isEmpty, type Response, type Verdict } from '../../engine/marking'
-import { loadPyqSet, savePyqSet, statusFrom, type PyqSet } from '../../engine/pyq'
+import { loadPyqSet, savePyqSet, type PyqSet } from '../../engine/pyq'
 import { recordAttempt } from '../../engine/progress'
 import { withFix } from '../../engine/session'
 import { isTrusted } from '../../engine/review'
@@ -19,6 +19,7 @@ import { AnswerInput } from '../../ui/answer'
 import { MediaImage, QuestionStem, Rich } from '../../ui/content'
 import { Bar, Button, Empty, Sheet, Stat, cx, formatDuration, toast } from '../../ui/kit'
 import { VerifySheet } from '../../ui/VerifySheet'
+import { usePyqStatus } from './data'
 import { ReasonChips, report, toggleBookmark } from '../Practice'
 
 interface Work {
@@ -60,7 +61,7 @@ function Solve({ initial }: { initial: PyqSet }) {
   const chapter = useChapter(q?.chapter)
   const bookmarked = useLiveQuery(async () => (id ? !!(await db.bookmarks.get(id)) : false), [id], false)
   const galti = useLiveQuery(async () => (id ? db.galti.get(id) : undefined), [id])
-  const before = useLiveQuery(async () => statusFrom(await db.attempts.where('qid').anyOf(ids).toArray()), [ids])
+  const before = usePyqStatus()
 
   const w: Work = (id && work[id]) || { timeMs: 0 }
   const open = !!w.verdict || !!w.peeked

@@ -6,7 +6,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { AlertTriangle, CheckCircle2, Flag, PartyPopper, SkipForward, Wrench } from 'lucide-react'
 import { useChapters } from '../db/queries'
 import { FORMAT_LABEL } from '../content/schema'
-import { markReviewed, reviewQueue, type ReviewFilter, type ReviewItem } from '../engine/review'
+import { markReviewed, reviewQueue, useReviewCounts, type ReviewFilter, type ReviewItem } from '../engine/review'
 import { reportQuestion } from '../engine/verify'
 import { withFix } from '../engine/session'
 import { AnswerInput } from '../ui/answer'
@@ -20,8 +20,11 @@ export function ReviewPage() {
   const [skipped, setSkipped] = useState<string[]>([])
   const [fixing, setFixing] = useState(false)
   const chapters = useChapters()
-  const queue = useLiveQuery(() => reviewQueue(filter), [filter])
-  const total = useLiveQuery(async () => (await reviewQueue('all')).length, [], 0)
+  const counts = useReviewCounts()
+  const total = counts.all
+  // A few dozen at a time is enough; more are read as he moves on.
+  const want = Math.ceil((skipped.length + 1) / 40) * 40 + 20
+  const queue = useLiveQuery(() => reviewQueue(filter, want), [filter, want])
   useEffect(() => {
     setSkipped([])
   }, [filter])
@@ -66,9 +69,9 @@ export function ReviewPage() {
       ) : (
         <>
           <div className="review-progress">
-            <Bar value={done} max={queue.length} color="var(--good)" />
+            <Bar value={done} max={counts[filter]} color="var(--good)" />
             <span className="muted small">
-              {done + 1} / {queue.length}
+              {done + 1} / {Math.max(counts[filter], done + 1)}
             </span>
           </div>
           <article className="card review-card">

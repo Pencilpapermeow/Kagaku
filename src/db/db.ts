@@ -242,6 +242,11 @@ export class KagakuDB extends Dexie {
     this.version(4).stores({
       questions: 'id, chapter, packId, format, passage, verified, [source.exam+source.year+chapter]',
     })
+    // v5: counts for the review banner come from indexes instead of reading every question.
+    this.version(5).stores({
+      questions: 'id, chapter, packId, format, passage, verified, uncertain, [source.exam+source.year+chapter]',
+      remember: 'id, chapter, packId, kind, verified, uncertain',
+    })
   }
 }
 

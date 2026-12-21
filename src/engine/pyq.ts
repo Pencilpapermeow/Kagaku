@@ -5,6 +5,7 @@ import Dexie from 'dexie'
 import { db, type AttemptRow, type QuestionRow } from '../db/db'
 import { isEmpty, type Response } from './marking'
 import type { Question, QuestionFormat } from '../content/schema'
+import { BASE_CHAPTERS } from '../content/syllabus'
 
 export type BankId = 'ja' | 'jm'
 export const BANK_IDS: BankId[] = ['ja', 'jm']
@@ -32,33 +33,54 @@ export interface PyqRef {
   chapter: string
 }
 
-/** Every PYQ of a bank as id + year + chapter, read from the index only (fast with 17,000+). */
+const yearRange = (exam: string, year: number) => db.questions.where(INDEX).between([exam, year, Dexie.minKey], [exam, year, Dexie.maxKey])
+// One maxKey only: IndexedDB rejects a key that holds the same array object twice.
+const examRange = (exam: string) => db.questions.where(INDEX).between([exam, Dexie.minKey], [exam, Dexie.maxKey])
+
+/**
+ * Every PYQ of a bank as id + year + chapter, without reading any question. Works with whole
+ * lists of ids (one per year, one per chapter): walking the index entry by entry takes
+ * seconds on an iPad with 17,000 entries.
+ */
 export async function pyqRefs(bank: BankId): Promise<PyqRef[]> {
   const out: PyqRef[] = []
+  const chapterIds = [...new Set([...BASE_CHAPTERS.map((c) => c.id), ...(await db.chapters.toCollection().primaryKeys())])]
+  const byChapter = await Promise.all(chapterIds.map((c) => db.questions.where('chapter').equals(c).primaryKeys()))
+  const chapterOf = new Map<string, string>()
+  byChapter.forEach((ids, i) => ids.forEach((id) => chapterOf.set(id, chapterIds[i])))
   for (const exam of BANKS[bank].exams) {
-    // One maxKey only: IndexedDB rejects a key that holds the same array object twice.
-    const range = () => db.questions.where(INDEX).between([exam, Dexie.minKey], [exam, Dexie.maxKey])
-    // Both lists come in index order, so they line up.
-    const [keys, ids] = await Promise.all([range().keys(), range().primaryKeys()])
-    keys.forEach((k, i) => {
-      const [, year, chapter] = k as unknown as [string, number, string]
-      out.push({ id: ids[i], year, chapter })
-    })
+    const { from, to } = await yearSpan(exam)
+    const years = Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i)
+    const lists = await Promise.all(years.map((y) => yearRange(exam, y).primaryKeys()))
+    lists.forEach((ids, i) =>
+      ids.forEach((id) => {
+        const chapter = chapterOf.get(id)
+        if (chapter) out.push({ id, year: years[i], chapter })
+      }),
+    )
   }
   return out
 }
 
+async function yearSpan(exam: string): Promise<{ from: number; to: number }> {
+  const [first, last] = await Promise.all([examRange(exam).first(), examRange(exam).last()])
+  return first && last ? { from: first.source!.year!, to: last.source!.year! } : { from: 1, to: 0 }
+}
+
+/** For the Home cards: ids and first/last year of a bank. */
+export async function pyqSummary(bank: BankId): Promise<{ ids: string[]; from: number; to: number }> {
+  const parts = await Promise.all(BANKS[bank].exams.map(async (exam) => ({ ids: await examRange(exam).primaryKeys(), ...(await yearSpan(exam)) })))
+  const used = parts.filter((p) => p.ids.length)
+  return { ids: used.flatMap((p) => p.ids), from: Math.min(...used.map((p) => p.from)), to: Math.max(...used.map((p) => p.to)) }
+}
+
 export async function pyqByChapter(bank: BankId, chapter: string): Promise<QuestionRow[]> {
-  return db.questions
-    .where('chapter')
-    .equals(chapter)
-    .filter((q) => bankOf(q.source) === bank)
-    .toArray()
+  return (await db.questions.where('chapter').equals(chapter).toArray()).filter((q) => bankOf(q.source) === bank)
 }
 
 export async function pyqByYear(bank: BankId, year: number): Promise<QuestionRow[]> {
   const lists = await Promise.all(
-    BANKS[bank].exams.map((exam) => db.questions.where(INDEX).between([exam, year, Dexie.minKey], [exam, year, Dexie.maxKey]).toArray()),
+    BANKS[bank].exams.map((exam) => yearRange(exam, year).toArray()),
   )
   return lists.flat()
 }

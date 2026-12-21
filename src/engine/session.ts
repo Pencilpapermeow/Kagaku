@@ -1,6 +1,6 @@
 // Builds practice sessions and test question lists from what is stored.
 
-import { db, type GaltiRow, type QMetaRow } from '../db/db'
+import { db, type AttemptRow, type GaltiRow, type QMetaRow } from '../db/db'
 import type { Question, QuestionFormat } from '../content/schema'
 import { factsOf, generateFrom, generateOne, isGeneratedId, LEVELS, parseGeneratedId } from './generate'
 import type { Slot } from './adaptive'
@@ -37,6 +37,13 @@ export async function questionsByIds(ids: string[], galti?: Map<string, GaltiRow
   return out
 }
 
+/** Reading the whole log once is far faster than looking up hundreds of ids one by one. */
+async function attemptsOf(ids: string[]): Promise<AttemptRow[]> {
+  if (ids.length < 40) return db.attempts.where('qid').anyOf(ids).toArray()
+  const wanted = new Set(ids)
+  return (await db.attempts.toArray()).filter((a) => wanted.has(a.qid))
+}
+
 export async function buildPractice(p: SessionParams): Promise<Question[]> {
   const rng = makeRng(p.seed)
   let pool: Question[] = []
@@ -70,7 +77,7 @@ export async function buildPractice(p: SessionParams): Promise<Question[]> {
   const [galti, metas, attempts] = await Promise.all([
     db.galti.bulkGet(ids),
     db.qmeta.bulkGet(ids),
-    db.attempts.where('qid').anyOf(ids).toArray(),
+    attemptsOf(ids),
   ])
   const seen = new Set(attempts.map((a) => a.qid))
   const lastRight = new Map<string, number>()
@@ -129,7 +136,7 @@ export async function buildSlots(p: SessionParams): Promise<Slot[]> {
   }
 
   const ids = stored.map((q) => q.id)
-  const [galti, metas, attempts] = await Promise.all([db.galti.bulkGet(ids), db.qmeta.bulkGet(ids), db.attempts.where('qid').anyOf(ids).toArray()])
+  const [galti, metas, attempts] = await Promise.all([db.galti.bulkGet(ids), db.qmeta.bulkGet(ids), attemptsOf(ids)])
   const seen = new Set(attempts.map((a) => a.qid))
   const lastRight = new Map<string, number>()
   for (const a of attempts) if (a.correct) lastRight.set(a.qid, Math.max(lastRight.get(a.qid) ?? 0, a.at))

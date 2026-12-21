@@ -1,5 +1,5 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './db'
+import { useLive } from './live'
 
 export interface Settings {
   theme: 'dark' | 'light'
@@ -73,5 +73,8 @@ export async function setSetting<K extends keyof Settings>(key: K, value: Settin
 }
 
 export function useSettings(): Settings {
-  return useLiveQuery(getSettings, [], DEFAULT_SETTINGS)
+  // Remembered for the next start without the secrets (those stay only in the database).
+  const last = useLive('settings', async () => ({ ...(await getSettings()), githubToken: '', geminiKey: '' }), { persist: true })
+  const full = useLive('settings-full', getSettings)
+  return full ?? (last ? { ...DEFAULT_SETTINGS, ...last } : DEFAULT_SETTINGS)
 }

@@ -3,11 +3,11 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowDownUp, Bookmark, Check, CheckCircle2, ChevronRight, Image as ImageIcon, ListChecks, Play, SlidersHorizontal, X, XCircle } from 'lucide-react'
 import { SUBJECTS } from '../../content/syllabus'
 import { FORMATS, FORMAT_LABEL, type QuestionFormat } from '../../content/schema'
 import { useChapters } from '../../db/queries'
+import { useLive } from '../../db/live'
 import {
   BANKS,
   LEVEL_TAGS,
@@ -50,7 +50,7 @@ function QuestionList({ bank, chapter, year }: { bank: BankId; chapter?: string;
   const [params, setParams] = useSearchParams()
   const chapters = useChapters()
   const names = useMemo(() => new Map(chapters.map((c) => [c.id, c.name])), [chapters])
-  const rows = useLiveQuery(() => (chapter ? pyqByChapter(bank, chapter) : pyqByYear(bank, year!)), [bank, chapter, year])
+  const rows = useLive(`pyq-rows:${bank}/${chapter ?? year}`, () => (chapter ? pyqByChapter(bank, chapter) : pyqByYear(bank, year!)), { heavy: true })
   const status = usePyqStatus()
   const saved = useSaved()
   const [sheet, setSheet] = useState(false)

@@ -96,3 +96,55 @@ test('PYQ Bank year-wise, groups, filters and own pick', async ({ page }) => {
   await page.getByRole('button', { name: 'Next', exact: true }).click()
   await expect(page.locator('.stem-text')).toContainText('Q-three')
 })
+
+test('Home comes back complete at once, also after a restart; no token outside the database', async ({ page }) => {
+  await page.goto('#/settings')
+  await page.evaluate(
+    () =>
+      new Promise<void>((ok) => {
+        const r = indexedDB.open('kagaku')
+        r.onsuccess = () => {
+          const t = r.result.transaction('settings', 'readwrite')
+          t.objectStore('settings').put({ key: 'githubToken', value: 'SECRET-TOKEN' })
+          t.oncomplete = () => {
+            r.result.close()
+            ok()
+          }
+        }
+      }),
+  )
+  await load(page)
+  await page.goto('')
+  await expect(page.getByText('2020–2024 · 0/4 Qs')).toBeVisible()
+  await page.getByText('JEE Advanced PYQs').click()
+  await expect(page.locator('.chapter-row').first()).toBeVisible()
+  // The very first Home paint after going back must already have its numbers.
+  const first = await page.evaluate(
+    () =>
+      new Promise<string>((ok) => {
+        location.hash = '#/'
+        const look = () => {
+          const h = document.querySelector<HTMLElement>('.home')
+          if (h) ok(h.innerText)
+          else requestAnimationFrame(look)
+        }
+        look()
+      }),
+  )
+  expect(first).toContain('PYQ Bank')
+  expect(first).toContain('0/4 Qs')
+  await page.reload()
+  await expect(page.getByText('2020–2024 · 0/4 Qs')).toBeVisible()
+  const stored = await page.evaluate(() => JSON.stringify(localStorage))
+  expect(stored).toContain('kagaku:last:pyq-totals')
+  expect(stored).not.toContain('SECRET-TOKEN')
+})
+
+test('search finds questions and says when there is nothing', async ({ page }) => {
+  await load(page)
+  await page.goto('#/search')
+  await page.getByLabel('Search').fill('q-three')
+  await expect(page.locator('.result')).toHaveCount(1)
+  await page.getByLabel('Search').fill('zzzz')
+  await expect(page.getByText('No matches')).toBeVisible()
+})
