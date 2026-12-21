@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { BookOpen, Brain, EyeOff, Eye, ListChecks, NotebookPen, PenLine, Play, Sparkles, StickyNote, Trash2 } from 'lucide-react'
+import { BookOpen, Brain, EyeOff, Eye, Landmark, ListChecks, NotebookPen, PenLine, Play, Sparkles, StickyNote, Trash2 } from 'lucide-react'
 import { db, newNoteUid, type RememberRow } from '../db/db'
 import { useChapter, useChapterStats } from '../db/queries'
 import { getSubject } from '../content/syllabus'
@@ -16,6 +16,7 @@ import { SUBJECT_COLOR } from './Home'
 import { GaltiList } from './Notebooks'
 import { chapterInk, createInkNote } from '../ink/store'
 import { InkCard } from '../ink/InkCard'
+import { BANK_IDS, BANKS, bankOf, type BankId } from '../engine/pyq'
 
 type Tab = 'remember' | 'practice' | 'galti' | 'notes'
 
@@ -201,7 +202,12 @@ function PracticeTab({ chapter }: { chapter: string }) {
     const gen = rem.flatMap((r) => generateFrom(r, makeRng(1), 1, 4))
     const formats = new Map<QuestionFormat, number>()
     for (const q of [...qs, ...gen]) formats.set(q.format, (formats.get(q.format) ?? 0) + 1)
-    return { questions: qs.length, generated: facts, galti, formats: [...formats.entries()] }
+    const pyq: Record<BankId, number> = { ja: 0, jm: 0 }
+    for (const q of qs) {
+      const b = bankOf(q.source)
+      if (b) pyq[b]++
+    }
+    return { questions: qs.length, pyq, generated: facts, galti, formats: [...formats.entries()] }
   }, [chapter])
   const settings = useSettings()
   const level = clampLevel(settings.practiceLevels?.[levelKey([chapter])] ?? 1)
@@ -227,6 +233,13 @@ function PracticeTab({ chapter }: { chapter: string }) {
         </div>
       </button>
       <div className="action-grid">
+        {BANK_IDS.filter((b) => data.pyq[b]).map((b) => (
+          <button key={b} type="button" className="card action" onClick={() => nav(`/pyq/${b}/c/${chapter}`)}>
+            <Landmark size={20} />
+            <b>{BANKS[b].name} PYQs</b>
+            <span className="muted small">{data.pyq[b]} · pick your own</span>
+          </button>
+        ))}
         <button type="button" className="card action" onClick={() => go('questions')} disabled={!data.questions}>
           <Brain size={20} />
           <b>Questions only</b>

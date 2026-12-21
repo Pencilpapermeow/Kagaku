@@ -1,0 +1,209 @@
+// PYQ Bank: previous-year questions by exam, chapter and year, newest paper first.
+// Pure logic plus the two database reads; the screens are in pages/pyq/.
+
+import Dexie from 'dexie'
+import { db, type AttemptRow, type QuestionRow } from '../db/db'
+import { isEmpty, type Response } from './marking'
+import type { Question, QuestionFormat } from '../content/schema'
+
+export type BankId = 'ja' | 'jm'
+export const BANK_IDS: BankId[] = ['ja', 'jm']
+/** `exams`: every name the exam has had, as written in `source.exam` of the packs. */
+export const BANKS: Record<BankId, { name: string; exams: string[] }> = {
+  ja: { name: 'JEE Advanced', exams: ['JEE Advanced', 'IIT-JEE'] },
+  jm: { name: 'JEE Main', exams: ['JEE Main', 'AIEEE'] },
+}
+
+/** What the exam was called that year (JEE Advanced was IIT-JEE until 2012). */
+export function examName(bank: BankId, year: number): string {
+  return bank === 'ja' && year < 2013 ? 'IIT-JEE' : BANKS[bank].name
+}
+
+export function bankOf(source: Question['source']): BankId | undefined {
+  if (!source?.exam || !source.year) return undefined
+  return BANK_IDS.find((b) => BANKS[b].exams.includes(source.exam!))
+}
+
+const INDEX = '[source.exam+source.year+chapter]'
+
+export interface PyqRef {
+  id: string
+  year: number
+  chapter: string
+}
+
+/** Every PYQ of a bank as id + year + chapter, read from the index only (fast with 17,000+). */
+export async function pyqRefs(bank: BankId): Promise<PyqRef[]> {
+  const out: PyqRef[] = []
+  for (const exam of BANKS[bank].exams) {
+    // One maxKey only: IndexedDB rejects a key that holds the same array object twice.
+    const range = () => db.questions.where(INDEX).between([exam, Dexie.minKey], [exam, Dexie.maxKey])
+    // Both lists come in index order, so they line up.
+    const [keys, ids] = await Promise.all([range().keys(), range().primaryKeys()])
+    keys.forEach((k, i) => {
+      const [, year, chapter] = k as unknown as [string, number, string]
+      out.push({ id: ids[i], year, chapter })
+    })
+  }
+  return out
+}
+
+export async function pyqByChapter(bank: BankId, chapter: string): Promise<QuestionRow[]> {
+  return db.questions
+    .where('chapter')
+    .equals(chapter)
+    .filter((q) => bankOf(q.source) === bank)
+    .toArray()
+}
+
+export async function pyqByYear(bank: BankId, year: number): Promise<QuestionRow[]> {
+  const lists = await Promise.all(
+    BANKS[bank].exams.map((exam) => db.questions.where(INDEX).between([exam, year, Dexie.minKey], [exam, year, Dexie.maxKey]).toArray()),
+  )
+  return lists.flat()
+}
+
+// ---- progress ----
+
+export type PyqStatus = 'right' | 'wrong'
+
+/** The latest real answer to each question (skips don't count). Partly right counts as wrong. */
+export function statusFrom(attempts: AttemptRow[]): Map<string, PyqStatus> {
+  const at = new Map<string, number>()
+  const out = new Map<string, PyqStatus>()
+  for (const a of attempts) {
+    if (isEmpty(a.response as Response | undefined)) continue
+    if (a.at < (at.get(a.qid) ?? 0)) continue
+    at.set(a.qid, a.at)
+    out.set(a.qid, a.correct ? 'right' : 'wrong')
+  }
+  return out
+}
+
+// ---- order ----
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+
+/** "26 Jun 2022 Shift 2" → day 626, sitting 2; "Paper 2" → day 0, sitting 2. */
+export function paperOrder(paper: string | undefined): { day: number; sitting: number } {
+  if (!paper) return { day: 0, sitting: 0 }
+  const d = /(\d{1,2}) ([A-Za-z]{3})/.exec(paper)
+  const n = /(?:Paper|Shift) (\d)/.exec(paper)
+  return {
+    day: d ? (MONTHS.indexOf(d[2].toLowerCase()) + 1) * 100 + Number(d[1]) : 0,
+    sitting: n ? Number(n[1]) : /mains/i.test(paper) ? 2 : /screening/i.test(paper) ? 1 : 0,
+  }
+}
+
+export type PyqSort = 'new' | 'old'
+
+/** Newest (or oldest) paper first; inside a paper always in id order. */
+export function sortPyqs<T extends Question>(list: T[], sort: PyqSort): T[] {
+  const dir = sort === 'new' ? -1 : 1
+  return list
+    .map((q) => ({ q, y: q.source?.year ?? 0, p: paperOrder(q.source?.paper) }))
+    .sort((a, b) => dir * (a.y - b.y) || dir * (a.p.day - b.p.day) || a.p.sitting - b.p.sitting || (a.q.id < b.q.id ? -1 : a.q.id > b.q.id ? 1 : 0))
+    .map((x) => x.q)
+}
+
+// ---- filters and groups ----
+
+export type StatusFilter = 'new' | 'wrong' | 'right' | 'saved'
+export type GroupBy = 'topic' | 'paper' | 'chapter' | 'year'
+
+export interface PyqFilter {
+  subject?: string
+  years?: number[]
+  formats?: QuestionFormat[]
+  status?: StatusFilter
+  /** JEE Main level tag (see LEVEL_TAGS). */
+  level?: string
+  /** Hide questions marked outside the present syllabus. */
+  syllabus?: boolean
+  group?: { by: GroupBy; value: string }
+}
+
+export const LEVEL_TAGS: { tag: string; label: string }[] = [
+  { tag: 'concept-builder', label: 'Concept builder' },
+  { tag: 'must-do', label: 'Must do' },
+  { tag: 'advanced', label: 'Tough' },
+]
+const OUT_TAGS = ['out-of-syllabus', 'out-of-syllabus-but-useful']
+export const isOutOfSyllabus = (q: Question) => q.tags.some((t) => OUT_TAGS.includes(t))
+
+export const NO_TOPIC = 'Other'
+export const FULL_PAPER = 'Full paper'
+
+export function groupValue(q: Question, by: GroupBy): string {
+  if (by === 'topic') return q.topic || NO_TOPIC
+  if (by === 'paper') return q.source?.paper || FULL_PAPER
+  if (by === 'year') return String(q.source?.year ?? '')
+  return q.chapter
+}
+
+export function filterPyqs<T extends Question>(list: T[], f: PyqFilter, status: Map<string, PyqStatus>, saved: Set<string>): T[] {
+  return list.filter((q) => {
+    if (f.subject && !q.chapter.startsWith(`${f.subject}.`)) return false
+    if (f.years?.length && !f.years.includes(q.source?.year ?? 0)) return false
+    if (f.formats?.length && !f.formats.includes(q.format)) return false
+    if (f.level && !q.tags.includes(f.level)) return false
+    if (f.syllabus && isOutOfSyllabus(q)) return false
+    if (f.group && groupValue(q, f.group.by) !== f.group.value) return false
+    if (f.status === 'new') return !status.has(q.id)
+    if (f.status === 'saved') return saved.has(q.id)
+    if (f.status) return status.get(q.id) === f.status
+    return true
+  })
+}
+
+export interface PyqGroup {
+  value: string
+  total: number
+  done: number
+}
+
+/** Groups in the order they first appear in the (sorted) list; topics by size. */
+export function groupPyqs(list: Question[], by: GroupBy, status: Map<string, PyqStatus>): PyqGroup[] {
+  const m = new Map<string, PyqGroup>()
+  for (const q of list) {
+    const value = groupValue(q, by)
+    let g = m.get(value)
+    if (!g) m.set(value, (g = { value, total: 0, done: 0 }))
+    g.total++
+    if (status.has(q.id)) g.done++
+  }
+  const out = [...m.values()]
+  return by === 'topic' || by === 'chapter' ? out.sort((a, b) => b.total - a.total || a.value.localeCompare(b.value)) : out
+}
+
+// ---- the set being solved (kept for this app session, so a reload doesn't lose the place) ----
+
+export interface PyqSet {
+  title: string
+  ids: string[]
+  at: number
+}
+
+const KEY = 'kagaku:pyq-set'
+
+let current: PyqSet | undefined
+
+export function savePyqSet(s: PyqSet) {
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(s))
+  } catch {
+    // Storage blocked: the set still works through `current`.
+  }
+  current = s
+}
+
+export function loadPyqSet(): PyqSet | undefined {
+  if (current) return current
+  try {
+    const raw = sessionStorage.getItem(KEY)
+    if (raw) current = JSON.parse(raw) as PyqSet
+  } catch {
+    return undefined
+  }
+  return current
+}

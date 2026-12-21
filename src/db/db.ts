@@ -237,6 +237,11 @@ export class KagakuDB extends Dexie {
             n.uid ??= newNoteUid()
           }),
       )
+    // v4: PYQ Bank. One index holds exam, year and chapter, so chapter/year counts for all
+    // 17,000+ PYQs come from the index alone, without loading the questions.
+    this.version(4).stores({
+      questions: 'id, chapter, packId, format, passage, verified, [source.exam+source.year+chapter]',
+    })
   }
 }
 

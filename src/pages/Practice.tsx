@@ -281,7 +281,7 @@ function PracticeHeader({ onClose, progress, total, combo, level }: { onClose: (
   )
 }
 
-function ReasonChips({ qid }: { qid: string }) {
+export function ReasonChips({ qid }: { qid: string }) {
   const row = useLiveQuery(() => db.galti.get(qid), [qid])
   return (
     <div className="reason">
@@ -297,13 +297,13 @@ function ReasonChips({ qid }: { qid: string }) {
   )
 }
 
-async function toggleBookmark(q: Question, on: boolean) {
+export async function toggleBookmark(q: Question, on: boolean) {
   if (on) await db.bookmarks.delete(q.id)
   else await db.bookmarks.put({ qid: q.id, chapter: q.chapter, at: Date.now() })
   toast(on ? 'Bookmark removed' : 'Bookmarked')
 }
 
-async function report(qid: string) {
+export async function report(qid: string) {
   const text = window.prompt('What is wrong with this question? (typo, missing figure, wrong chapter…)')
   if (text?.trim()) {
     await reportQuestion(qid, text.trim())

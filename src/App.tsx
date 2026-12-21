@@ -14,6 +14,9 @@ import { UpdatePage } from './pages/Update'
 import { SettingsPage } from './pages/Settings'
 import { SearchPage } from './pages/Search'
 import { ReviewPage } from './pages/Review'
+import { PyqPage } from './pages/pyq/Bank'
+import { PyqListPage } from './pages/pyq/List'
+import { PyqSolvePage } from './pages/pyq/Solve'
 import { useSettings } from './db/settings'
 
 // "Test from paper" loads only when used (pdf.js and OCR come with it, lazily).
@@ -85,6 +88,7 @@ export function App() {
         {/* Full-screen moods: practice and the CBT test hide the navigation. */}
         <Route path="/practice" element={<PracticePage />} />
         <Route path="/test/:id" element={<CbtPage />} />
+        <Route path="/pyq/solve" element={<PyqSolvePage />} />
         <Route
           path="/ink/:id"
           element={
@@ -97,6 +101,9 @@ export function App() {
           <Route index element={<HomePage />} />
           <Route path="/s/:subject" element={<SubjectPage />} />
           <Route path="/c/:chapter" element={<ChapterPage />} />
+          <Route path="/pyq/:bank" element={<PyqPage />} />
+          <Route path="/pyq/:bank/c/:chapter" element={<PyqListPage />} />
+          <Route path="/pyq/:bank/y/:year" element={<PyqListPage />} />
           <Route path="/tests" element={<TestsPage />} />
           <Route path="/tests/new" element={<TestBuilderPage />} />
           <Route

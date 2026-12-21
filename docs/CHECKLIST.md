@@ -51,6 +51,15 @@ Features need a paid, capable AI; content can keep coming after 10 Nov through t
 - [x] **Handwritten point cards** per chapter (Notes tab → "Write a point"): full-screen pad for his capacitive stylus or a finger — pens (6 colours, 3 widths), highlighter, stroke eraser, undo/redo, ruled/squares/plain paper, title, card grows downwards, two-finger scroll, one-finger "hand" scroll, palm guard on/off with adjustable height; cards numbered with Self-test cover; Notebooks → Notes lists them per chapter; in backups
 - [x] **Device sync** through the `kagaku-sync` branch of the content repo: handwritten cards, typed notes, "Test from paper" papers with their pictures, packs added by paste/file; automatic + "Sync now"; edits never lost to deletes, cards changed on both devices kept twice
 
+## Done (22 Dec)
+
+- [x] **PYQ Bank**: JEE Advanced/IIT-JEE and JEE Main PYQs, chapter-wise or year-wise; groups (topic, year, paper/shift, chapter), filters (type, level, years, status, bookmarks, syllabus), own pick, jump grid, time per question, solution shown after right and wrong answers
+- [x] Wide maths and pictures in options no longer widen the page (practice and CBT too)
+
+## Next (his wish, 22 Dec)
+
+- [ ] Written solutions (steps, formula, reasoning, several and faster methods) for PYQs: JEE Main has none yet, JEE Advanced about 1,050 without. They go in each question's `solution`; the PYQ Bank already shows them
+
 ## Waiting on Uttam
 
 - [ ] Give the content-repo token **Contents: Read and write** (GitHub → Settings → Developer settings → Fine-grained tokens → the Kagaku token → Edit), then Settings → "Sync between devices" on the iPad and the phone

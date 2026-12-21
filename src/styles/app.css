@@ -1153,6 +1153,7 @@ button.card {
 /* ============ answer inputs ============ */
 .choices {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 .hint {
@@ -1198,6 +1199,13 @@ button.card {
 .choice-body {
   flex: 1;
   min-width: 0;
+}
+/* Wide maths in an option scrolls inside the option instead of widening the page. */
+.choice-body > .rich {
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
 }
 .choice.chosen {
   border-color: var(--accent);
@@ -3105,4 +3113,214 @@ details.solution[open] > summary {
   width: 20px;
   height: 20px;
   accent-color: var(--accent);
+}
+
+/* PYQ Bank */
+.seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 12px;
+  background: var(--surface-3);
+  border-radius: var(--radius-sm);
+}
+.seg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-2);
+  font-weight: 700;
+  cursor: pointer;
+}
+.seg button.on {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: var(--shadow);
+}
+.quick-body {
+  flex: 1;
+  min-width: 0;
+}
+.quick-body .bar {
+  margin-top: 8px;
+}
+button.chapter-row {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.pyq-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+.pyq-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.pyq-list > li {
+  min-width: 0;
+}
+.pyq-row {
+  display: flex !important;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.pyq-row.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.pyq-row > svg {
+  flex: none;
+}
+.pyq-n {
+  flex: none;
+  min-width: 24px;
+  font-weight: 800;
+  color: var(--text-3);
+}
+.pyq-main {
+  flex: 1;
+  min-width: 0;
+}
+/* Preview only: maths of any height is cut at about three lines. */
+.pyq-stem {
+  display: block;
+  max-height: 5.1em;
+  overflow: hidden;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.pyq-stem .katex-display {
+  margin: 4px 0;
+  text-align: left;
+}
+.pyq-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.pyq-start {
+  position: sticky;
+  bottom: calc(var(--nav-h) + var(--safe-b) + 10px);
+  z-index: 4;
+  margin-top: 12px;
+}
+@media (min-width: 900px) {
+  .pyq-start {
+    bottom: 16px;
+  }
+}
+.pyq-filter-foot {
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+.pyq-head-mid {
+  flex: 1;
+  min-width: 0;
+}
+.pyq-head-title {
+  display: block;
+  font-weight: 700;
+  font-size: 0.85rem;
+  margin-bottom: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pyq-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  margin-top: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.feedback.peek {
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.pyq-solve .feedback > .btn {
+  margin-top: 10px;
+}
+.pyq-solve div.rich {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+}
+.pyq-solve .icon-btn:disabled {
+  opacity: 0.35;
+}
+.pyq-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.pyq-legend .dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--surface-3);
+}
+.pyq-legend .dot.right {
+  background: var(--good);
+}
+.pyq-legend .dot.wrong {
+  background: var(--bad);
+}
+.pyq-legend .dot:not(:first-child) {
+  margin-left: 10px;
+}
+.pyq-cell {
+  min-height: 42px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface-3);
+  color: var(--text);
+  font-weight: 700;
+  cursor: pointer;
+}
+.pyq-cell.right {
+  background: var(--good);
+  color: #fff;
+}
+.pyq-cell.wrong {
+  background: var(--bad);
+  color: #fff;
+}
+.pyq-cell.now {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }

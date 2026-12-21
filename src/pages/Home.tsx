@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { Atom, CalendarClock, ChevronRight, ClipboardPlus, Download, Flame, FlaskConical, NotebookPen, ShieldCheck, Sigma, Target } from 'lucide-react'
+import { Atom, CalendarClock, ChevronRight, ClipboardPlus, Download, Flame, FlaskConical, Landmark, NotebookPen, ShieldCheck, Sigma, Target } from 'lucide-react'
 import { SUBJECTS, type SubjectId } from '../content/syllabus'
 import { subjectTotals, useChapterStats, useChapters, useContentCounts, useToday } from '../db/queries'
 import { setSetting, useSettings } from '../db/settings'
@@ -9,6 +9,8 @@ import { InstallHelp, isInstalled } from '../ui/install'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { reviewCounts } from '../engine/review'
+import { BANK_IDS, BANKS } from '../engine/pyq'
+import { usePyqTotals } from './pyq/data'
 
 export const SUBJECT_ICON: Record<SubjectId, typeof Atom> = { phy: Atom, chem: FlaskConical, math: Sigma }
 export const SUBJECT_COLOR: Record<SubjectId, string> = { phy: 'var(--phy)', chem: 'var(--chem)', math: 'var(--math)' }
@@ -34,6 +36,7 @@ export function HomePage() {
   const counts = useContentCounts()
   const galtiActive = useLiveQuery(() => db.galti.where('status').equals('active').count(), [], 0)
   const review = useLiveQuery(reviewCounts, [], { all: 0, care: 0 })
+  const pyq = usePyqTotals()
   const nav = useNavigate()
   const days = daysUntil(settings.examDate)
   const backupDue = counts.questions > 0 && Date.now() - (settings.lastBackupAt || settings.installedAt || Date.now()) > 7 * 864e5
@@ -113,6 +116,28 @@ export function HomePage() {
           <p className="muted small">Date: {settings.examDate} (tentative — edit in Settings)</p>
         </div>
       </section>
+
+      {pyq && pyq.ja.total + pyq.jm.total > 0 && (
+        <section>
+          <h2 className="section-title">PYQ Bank</h2>
+          <div className="quick-grid">
+            {BANK_IDS.filter((b) => pyq[b].total > 0).map((b) => (
+              <Link key={b} to={`/pyq/${b}`} className="card quick">
+                <div className="tile tone-accent">
+                  <Landmark size={22} />
+                </div>
+                <div className="quick-body">
+                  <b>{BANKS[b].name} PYQs</b>
+                  <p className="muted small">
+                    {pyq[b].from}–{pyq[b].to} · {pyq[b].done}/{pyq[b].total} Qs
+                  </p>
+                  <Bar value={pyq[b].done} max={pyq[b].total} />
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section>
         <h2 className="section-title">Subjects</h2>
