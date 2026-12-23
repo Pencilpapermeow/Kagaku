@@ -16,7 +16,7 @@ import { recordAttempt } from '../../engine/progress'
 import { withFix } from '../../engine/session'
 import { isTrusted } from '../../engine/review'
 import { AnswerInput } from '../../ui/answer'
-import { MediaImage, QuestionStem, Rich } from '../../ui/content'
+import { hasSolution, QuestionStem, Rich, SolutionBody } from '../../ui/content'
 import { Bar, Button, Empty, Sheet, Stat, cx, formatDuration, toast } from '../../ui/kit'
 import { VerifySheet } from '../../ui/VerifySheet'
 import { AskAll, AskCard, TagPill } from '../../ask/AskCard'
@@ -192,11 +192,10 @@ function Solve({ initial }: { initial: PyqSet }) {
                 <span className="muted small">Correct answer</span>
                 <Rich text={answerInWords(q)} />
               </div>
-              {q.solution || q.solutionImage ? (
+              {hasSolution(q) ? (
                 <div className="solution">
                   <span className="muted small">Solution</span>
-                  <Rich text={q.solution} />
-                  <MediaImage src={q.solutionImage} alt="Solution" />
+                  <SolutionBody q={q} />
                 </div>
               ) : (
                 <p className="muted small solution">No written solution in the pack yet.</p>

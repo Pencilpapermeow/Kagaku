@@ -18,6 +18,8 @@ import { chapterInk, createInkNote } from '../ink/store'
 import { InkCard } from '../ink/InkCard'
 import { ChapterNotes } from '../notes/NoteList'
 import { Families, useFamilies } from '../ask/Family'
+import { Drills, useDrills } from './Drills'
+import { drillPack } from '../engine/drill'
 import { FAMILY_PACK } from '../ask/family'
 import { BANK_IDS, BANKS, bankOf, type BankId } from '../engine/pyq'
 
@@ -56,6 +58,7 @@ export function ChapterPage() {
 
 function RememberTab({ chapter, family }: { chapter: string; family?: string }) {
   const families = useFamilies(chapter)
+  const drills = useDrills(chapter)
   const items = useLive(`remember:${chapter}`, () => db.remember.where('chapter').equals(chapter).toArray(), { heavy: true })
   const [hide, setHide] = useState(false)
   const groups = useMemo(() => {
@@ -63,8 +66,8 @@ function RememberTab({ chapter, family }: { chapter: string; family?: string }) 
     for (const r of items ?? []) m.set(r.topic ?? '', [...(m.get(r.topic ?? '') ?? []), r])
     return [...m.entries()]
   }, [items])
-  if (!items || !families) return null
-  if (!items.length && !families.rows.length)
+  if (!items || !families || !drills) return null
+  if (!items.length && !families.rows.length && !drills.length)
     return (
       <Empty icon={<BookOpen />} title="Nothing to remember here yet">
         Solve a question and tap "Ask Claude": its cards and practice problems will appear here.
@@ -72,6 +75,7 @@ function RememberTab({ chapter, family }: { chapter: string; family?: string }) 
     )
   return (
     <div className="remember">
+      {drills.length > 0 && <Drills chapter={chapter} topics={drills} />}
       {families.rows.length > 0 && <Families data={families} open={family} />}
       {items.length > 0 && (
         <div className="remember-bar">
@@ -204,7 +208,7 @@ function PracticeTab({ chapter }: { chapter: string }) {
       db.remember.where('chapter').equals(chapter).toArray(),
       db.galti.where('chapter').equals(chapter).filter((g) => g.status === 'active').count(),
     ])
-    const children = qs.filter((q) => q.packId === FAMILY_PACK).length
+    const children = qs.filter((q) => q.packId === FAMILY_PACK || q.packId === drillPack(chapter)).length
     const facts = rem.reduce((n, r) => n + factsOf(r).length, 0)
     // One sample question per fact (random level 1–4), just to know which formats come up.
     const gen = rem.flatMap((r) => generateFrom(r, makeRng(1), 1, 4))

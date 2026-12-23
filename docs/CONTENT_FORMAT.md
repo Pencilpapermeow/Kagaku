@@ -34,6 +34,7 @@ Plain text with `$inline$` and `$$display$$` LaTeX (KaTeX), `\ce{…}` for chemi
 - `image` on a question, option, passage or note is **a diagram**, never the question itself.
 - Inside a `.kagaku` zip: `"image": "fig/q12-1.webp"`. In plain JSON: a `data:` URI.
 - Tight crop, WebP, at most ~900 px wide (usually 3–20 KB). `tools/process/` makes these.
+- `askHtml` / `solutionHtml` on a question: a small piece of his notes' HTML (`html/….html` in the zip), shown under the stem and as the solution. `src/ui/html.ts` removes scripts, links and anything that loads; `<x-r>…</x-r>` inside it is the app's rich text (LaTeX). Styles: `.nhtml` in `app.css`.
 - A graph or figure *as an option* goes in that option's `image`; options still shuffle.
 
 ## Questions

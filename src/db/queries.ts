@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { db } from './db'
 import { useLive } from './live'
 import { BASE_CHAPTERS, PAPER_CHAPTERS, mergeChapters, type Chapter, type SubjectId } from '../content/syllabus'
+import { drillPack, isDrillId } from '../engine/drill'
 import { currentStreak, localDate } from '../engine/progress'
 
 const ALL_BASE = [...BASE_CHAPTERS, ...PAPER_CHAPTERS]
@@ -44,14 +45,15 @@ export async function chapterStats(): Promise<[string, ChapterStat][]> {
     db.galti.where('status').equals('active').toArray(),
   ])
   const ids = [...new Set([...ALL_BASE.map((c) => c.id), ...extra, ...attempts.map((a) => a.chapter), ...galti.map((g) => g.chapter)])]
+  const drills = await Promise.all(ids.map((c) => db.questions.where('packId').equals(drillPack(c)).count()))
   const [total, remember] = await Promise.all([
-    Promise.all(ids.map((c) => db.questions.where('chapter').equals(c).count())),
-    Promise.all(ids.map(async (c) => (await db.remember.where('chapter').equals(c).count()) + (await db.families.where('chapter').equals(c).count()))),
+    Promise.all(ids.map(async (c, i) => (await db.questions.where('chapter').equals(c).count()) - drills[i])),
+    Promise.all(ids.map(async (c, i) => (await db.remember.where('chapter').equals(c).count()) + (await db.families.where('chapter').equals(c).count()) + drills[i])),
   ])
   const m = new Map<string, ChapterStat>(ids.map((c, i) => [c, { total: total[i], done: 0, remember: remember[i], galti: 0 }]))
   const done = new Map<string, Set<string>>()
   for (const a of attempts) {
-    if (a.qid.startsWith('g:') || a.qid.startsWith('p:')) continue
+    if (a.qid.startsWith('g:') || a.qid.startsWith('p:') || isDrillId(a.qid)) continue
     if (!done.has(a.chapter)) done.set(a.chapter, new Set())
     done.get(a.chapter)!.add(a.qid)
   }

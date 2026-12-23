@@ -18,12 +18,13 @@ import { recordAttempt, setGaltiReason } from '../engine/progress'
 import { reportQuestion } from '../engine/verify'
 import { isTrusted } from '../engine/review'
 import { AnswerInput } from '../ui/answer'
-import { QuestionStem, Rich, MediaImage } from '../ui/content'
+import { hasSolution, QuestionStem, Rich, SolutionBody } from '../ui/content'
 import { Bar, Button, Chip, Empty, Stat, cx, formatDuration, toast } from '../ui/kit'
 import { VerifySheet } from '../ui/VerifySheet'
 import { AskCard, TagPill } from '../ask/AskCard'
 import { openRivals } from '../ask/Family'
 import { familyOf, isFamilyId, nextRivals } from '../ask/family'
+import { isDrill } from '../engine/drill'
 import { useTag } from '../ask/tags'
 
 interface Done {
@@ -42,6 +43,7 @@ export function PracticePage() {
   const chapterIds = params.get('c')?.split(',').filter(Boolean)
   const mode = (params.get('m') as PracticeMode) || 'mixed'
   const parent = params.get('q') ?? undefined
+  const topic = params.get('t') ?? undefined
   const format = (params.get('f') as QuestionFormat) || undefined
   const lvKey = levelKey(chapterIds)
   const [seed, setSeed] = useState(randomSeed)
@@ -62,7 +64,7 @@ export function PracticePage() {
 
   useEffect(() => {
     let alive = true
-    Promise.all([buildSlots({ chapters: chapterIds, mode, parent, format, size: settings.practiceSize, seed }), getSetting('practiceLevels')]).then(([list, levels]) => {
+    Promise.all([buildSlots({ chapters: chapterIds, mode, parent, topic, format, size: settings.practiceSize, seed }), getSetting('practiceLevels')]).then(([list, levels]) => {
       if (!alive) return
       const level = clampLevel(levels?.[lvKey] ?? 1)
       rng.current = makeRng(seed ^ 0x9e3779b9)
@@ -78,7 +80,7 @@ export function PracticePage() {
     return () => {
       alive = false
     }
-  }, [seed, mode, parent, format, params.get('c'), settings.practiceSize])
+  }, [seed, mode, parent, topic, format, params.get('c'), settings.practiceSize])
 
   // Make the question for the current place when it is reached, at the level reached by then
   // (before paint, so moving on never flashes an empty screen).
@@ -129,6 +131,13 @@ export function PracticePage() {
             return [...list.slice(0, at), again, ...list.slice(at)]
           })
       }
+    } else if (mode === 'drill' && slot && !v.correct && v.attempted && !q.tags.includes('repeat')) {
+      // A problem he missed comes back once, a few places later.
+      setSlots((list) => {
+        if (!list) return list
+        const at = repeatPosition(i, list.length, rng.current)
+        return [...list.slice(0, at), { type: 'question', q: { ...q, tags: [...q.tags, 'repeat'] } }, ...list.slice(at)]
+      })
     }
     const { graduated } = await recordAttempt({ q, qid: q.id, verdict: v, response, mode: mode === 'mistakes' ? 'galti' : 'practice', timeMs })
     if (graduated) toast('🎓 Graduated from the Galti Notebook!')
@@ -175,6 +184,7 @@ export function PracticePage() {
         <div className="pcard-meta">
           <span className="pill">{FORMAT_LABEL[q.format]}</span>
           <TagPill qid={q.id} />
+          {isDrill(q) && q.topic && <span className="pill pill-accent">{q.topic}</span>}
           {isFamilyId(q.id) && <ParentPill qid={q.id} level={levelOf(q)} />}
           <span className="muted small">{chapterName.get(q.chapter)}</span>
           {q.source?.label && <span className="muted small">· {q.source.label}</span>}
@@ -208,22 +218,20 @@ export function PracticePage() {
               <Rich text={answerInWords(q)} />
             </div>
           )}
-          {(q.solution || q.solutionImage) &&
+          {hasSolution(q) &&
             (wrongish ? (
               <div className="solution">
                 <span className="muted small">Why</span>
-                <Rich text={q.solution} />
-                <MediaImage src={q.solutionImage} />
+                <SolutionBody q={q} />
               </div>
             ) : (
               <details className="solution">
                 <summary className="muted small">Why? (tap)</summary>
-                <Rich text={q.solution} />
-                <MediaImage src={q.solutionImage} />
+                <SolutionBody q={q} />
               </details>
             ))}
           {generated && wrongish && <p className="muted small again-note">This will come back in a few questions, asked another way.</p>}
-          <AskCard key={q.id + i} q={q} response={verdict.attempted ? response : undefined} timeMs={done.at(-1)?.timeMs} />
+          {!isDrill(q) && <AskCard key={q.id + i} q={q} response={verdict.attempted ? response : undefined} timeMs={done.at(-1)?.timeMs} />}
           {!verdict.correct && verdict.attempted && <ReasonChips qid={q.id} />}
         </div>
       )}

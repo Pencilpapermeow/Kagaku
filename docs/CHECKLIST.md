@@ -83,6 +83,7 @@ Features need a paid, capable AI; content can keep coming after 10 Nov through t
 
 ## Still to build
 
+- [x] "RA sir ke sawaal" in To Remember, 23 Dec: every practice problem of his organic notes, plus mixed JEE-type ones made from the same facts. His rules: JEE Main form (four options or a number) with structures drawn as in the paper, and JEE Advanced kinds too (match, paragraph, true/false, statements, assertion–reason, several correct, ordering, how-many-correct); the app checks every answer (never "mark yourself"); reasons in full; easiest concept first. Packs `drill-<chapter>` (tag `drill`, order `n:0001`), made in the content repo (`tools/drill`); code `src/engine/drill.ts`, `src/pages/Drills.tsx`
 - [x] Cards from each solved question (To Remember), 23 Dec. His rules: they live in To Remember, never inside the solution; every PYQ gets its own "children" even if a similar card exists; problems of different kinds and levels like JEE Advanced; practice gives harder ones as he keeps getting them right; then the parent, then a real JA PYQ on the same idea
 
 - [ ] Try "Test from paper" on a real JA-style (Paper 1 / Paper 2) AITS PDF and its key when he sends one

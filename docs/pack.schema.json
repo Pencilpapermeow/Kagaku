@@ -163,6 +163,14 @@
         "type": "string",
         "minLength": 1
        },
+       "askHtml": {
+        "type": "string",
+        "minLength": 1
+       },
+       "solutionHtml": {
+        "type": "string",
+        "minLength": 1
+       },
        "source": {
         "type": "object",
         "properties": {
@@ -216,6 +224,9 @@
        "uncertain": {
         "type": "string",
         "maxLength": 500
+       },
+       "bonus": {
+        "type": "boolean"
        },
        "format": {
         "type": "string",
@@ -269,6 +280,14 @@
        "answer": {
         "type": "string",
         "minLength": 1
+       },
+       "accept": {
+        "maxItems": 9,
+        "type": "array",
+        "items": {
+         "type": "string",
+         "minLength": 1
+        }
        }
       },
       "required": [
@@ -316,6 +335,14 @@
         "maxLength": 20000
        },
        "solutionImage": {
+        "type": "string",
+        "minLength": 1
+       },
+       "askHtml": {
+        "type": "string",
+        "minLength": 1
+       },
+       "solutionHtml": {
         "type": "string",
         "minLength": 1
        },
@@ -372,6 +399,9 @@
        "uncertain": {
         "type": "string",
         "maxLength": 500
+       },
+       "bonus": {
+        "type": "boolean"
        },
        "format": {
         "type": "string",
@@ -479,6 +509,14 @@
         "type": "string",
         "minLength": 1
        },
+       "askHtml": {
+        "type": "string",
+        "minLength": 1
+       },
+       "solutionHtml": {
+        "type": "string",
+        "minLength": 1
+       },
        "source": {
         "type": "object",
         "properties": {
@@ -532,6 +570,9 @@
        "uncertain": {
         "type": "string",
         "maxLength": 500
+       },
+       "bonus": {
+        "type": "boolean"
        },
        "format": {
         "type": "string",
@@ -590,6 +631,14 @@
         "type": "string",
         "minLength": 1
        },
+       "askHtml": {
+        "type": "string",
+        "minLength": 1
+       },
+       "solutionHtml": {
+        "type": "string",
+        "minLength": 1
+       },
        "source": {
         "type": "object",
         "properties": {
@@ -643,6 +692,9 @@
        "uncertain": {
         "type": "string",
         "maxLength": 500
+       },
+       "bonus": {
+        "type": "boolean"
        },
        "format": {
         "type": "string",
@@ -703,6 +755,14 @@
         "type": "string",
         "minLength": 1
        },
+       "askHtml": {
+        "type": "string",
+        "minLength": 1
+       },
+       "solutionHtml": {
+        "type": "string",
+        "minLength": 1
+       },
        "source": {
         "type": "object",
         "properties": {
@@ -756,6 +816,9 @@
        "uncertain": {
         "type": "string",
         "maxLength": 500
+       },
+       "bonus": {
+        "type": "boolean"
        },
        "format": {
         "type": "string",
@@ -832,6 +895,14 @@
         "type": "string",
         "minLength": 1
        },
+       "askHtml": {
+        "type": "string",
+        "minLength": 1
+       },
+       "solutionHtml": {
+        "type": "string",
+        "minLength": 1
+       },
        "source": {
         "type": "object",
         "properties": {
@@ -885,6 +956,9 @@
        "uncertain": {
         "type": "string",
         "maxLength": 500
+       },
+       "bonus": {
+        "type": "boolean"
        },
        "format": {
         "type": "string",
@@ -941,6 +1015,14 @@
         "type": "string",
         "minLength": 1
        },
+       "askHtml": {
+        "type": "string",
+        "minLength": 1
+       },
+       "solutionHtml": {
+        "type": "string",
+        "minLength": 1
+       },
        "source": {
         "type": "object",
         "properties": {
@@ -994,6 +1076,9 @@
        "uncertain": {
         "type": "string",
         "maxLength": 500
+       },
+       "bonus": {
+        "type": "boolean"
        },
        "format": {
         "type": "string",
@@ -1123,6 +1208,14 @@
         "type": "string",
         "minLength": 1
        },
+       "askHtml": {
+        "type": "string",
+        "minLength": 1
+       },
+       "solutionHtml": {
+        "type": "string",
+        "minLength": 1
+       },
        "source": {
         "type": "object",
         "properties": {
@@ -1176,6 +1269,9 @@
        "uncertain": {
         "type": "string",
         "maxLength": 500
+       },
+       "bonus": {
+        "type": "boolean"
        },
        "format": {
         "type": "string",

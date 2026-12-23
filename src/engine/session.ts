@@ -5,15 +5,18 @@ import type { Question, QuestionFormat } from '../content/schema'
 import { factsOf, generateFrom, generateOne, isGeneratedId, LEVELS, parseGeneratedId } from './generate'
 import type { ProblemPool, Slot } from './adaptive'
 import { FAMILY_PACK, familyProblems } from '../ask/family'
+import { isDrill, nextDrill } from './drill'
 import { makeRng, shuffle, type Rng } from './rng'
 
-export type PracticeMode = 'mixed' | 'questions' | 'generated' | 'mistakes' | 'bookmarks' | 'doubtful' | 'family'
+export type PracticeMode = 'mixed' | 'questions' | 'generated' | 'mistakes' | 'bookmarks' | 'doubtful' | 'family' | 'drill'
 
 export interface SessionParams {
   chapters?: string[]
   mode: PracticeMode
   /** Mode 'family': the solved question whose own problems are practised. */
   parent?: string
+  /** Mode 'drill': one topic of the chapter's problems. */
+  topic?: string
   format?: QuestionFormat
   size: number
   seed: number
@@ -50,6 +53,7 @@ async function attemptsOf(ids: string[]): Promise<AttemptRow[]> {
 export async function buildPractice(p: SessionParams): Promise<Question[]> {
   // Easiest first, as they were written: each one prepares the next.
   if (p.mode === 'family') return p.parent ? familyProblems(p.parent) : []
+  if (p.mode === 'drill') return p.chapters?.length ? nextDrill(p.chapters[0], p.topic, p.size) : []
   const rng = makeRng(p.seed)
   let pool: Question[] = []
   const inChapters = <T extends { chapter: string }>(x: T) => !p.chapters || p.chapters.includes(x.chapter)
@@ -72,7 +76,7 @@ export async function buildPractice(p: SessionParams): Promise<Question[]> {
     pool = (await questionsByIds(rows.map((r) => r.qid))).filter(inChapters)
   } else {
     if (p.mode !== 'generated') pool = p.chapters ? await db.questions.where('chapter').anyOf(p.chapters).toArray() : await db.questions.toArray()
-    if (p.mode === 'questions') pool = pool.filter((q) => (q as QuestionRow).packId !== FAMILY_PACK)
+    if (p.mode === 'questions') pool = pool.filter((q) => (q as QuestionRow).packId !== FAMILY_PACK && !isDrill(q))
     if (p.mode !== 'questions') pool = pool.concat(await generatedFor(p.chapters, rng))
   }
   if (p.format) pool = pool.filter((q) => q.format === p.format)
@@ -112,11 +116,17 @@ export async function buildSlots(p: SessionParams): Promise<Slot[]> {
   if (p.mode !== 'mixed' && p.mode !== 'generated') return (await buildPractice(p)).map((q) => ({ type: 'question', q }))
 
   const rng = makeRng(p.seed)
-  const rows = p.mode === 'generated' ? await db.questions.where('packId').equals(FAMILY_PACK).toArray() : p.chapters ? await db.questions.where('chapter').anyOf(p.chapters).toArray() : await db.questions.toArray()
+  const rows = p.mode === 'generated' ? (await Promise.all([db.questions.where('packId').equals(FAMILY_PACK).toArray(), db.questions.where('packId').startsWith('drill-').toArray()])).flat() : p.chapters ? await db.questions.where('chapter').anyOf(p.chapters).toArray() : await db.questions.toArray()
   // Problems from his solved questions wait in a pool: which one comes depends on the level by then.
   const pool: ProblemPool = { left: [] }
-  const inPool = (q: Question) => q.tags.includes('family')
-  const stored: Question[] = rows.filter((q) => (!p.chapters || p.chapters.includes(q.chapter)) && (!p.format || q.format === p.format))
+  const inPool = (q: Question) => q.tags.includes('family') || isDrill(q)
+  let stored: Question[] = rows.filter((q) => (!p.chapters || p.chapters.includes(q.chapter)) && (!p.format || q.format === p.format))
+  // There are hundreds of sir's problems: in a mixed session they take at most a third of the places.
+  if (p.mode === 'mixed') {
+    const drills = stored.filter(isDrill)
+    const few = new Set(shuffle(drills, rng).slice(0, Math.ceil(p.size / 3)))
+    if (drills.length > few.size) stored = stored.filter((q) => !isDrill(q) || few.has(q))
+  }
   const items = p.chapters ? await db.remember.where('chapter').anyOf(p.chapters).toArray() : await db.remember.toArray()
   let facts = items.flatMap(factsOf)
   if (p.format) {
@@ -189,7 +199,7 @@ export interface CustomTestParams {
 export async function pickTestQuestions(p: CustomTestParams): Promise<Question[]> {
   const rng = makeRng(p.seed)
   const byChapter = new Map<string, Question[]>()
-  const stored: Question[] = await db.questions.where('chapter').anyOf(p.chapters).toArray()
+  const stored: Question[] = (await db.questions.where('chapter').anyOf(p.chapters).toArray()).filter((q) => p.includeGenerated || !isDrill(q))
   const all = p.includeGenerated ? stored.concat(await generatedFor(p.chapters, rng)) : stored
   for (const q of all) {
     if (p.formats?.length && !p.formats.includes(q.format)) continue

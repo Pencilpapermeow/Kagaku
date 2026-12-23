@@ -1,6 +1,7 @@
 // Rendering of content: rich text, images from IndexedDB, question stems.
 
 import { memo, useEffect, useState } from 'react'
+import { cleanHtml } from './html'
 import { db } from '../db/db'
 import { renderMath, renderRich } from './rich'
 import { cx } from './kit'
@@ -60,6 +61,44 @@ export function MediaImage({ src, alt = '', className, scale }: { src?: string; 
   )
 }
 
+const htmlCache = new Map<string, string>()
+
+/** A piece of his notes (drawings, a worked solution) from the media store. */
+export function NoteHtml({ src, className }: { src?: string; className?: string }) {
+  const [html, setHtml] = useState<string | undefined>(() => (src ? htmlCache.get(src) : undefined))
+  useEffect(() => {
+    let alive = true
+    const hit = src ? htmlCache.get(src) : undefined
+    setHtml(hit)
+    if (!src || hit !== undefined) return
+    mediaBlob(src).then(async (b) => {
+      if (!b) return
+      const clean = cleanHtml(await b.text())
+      if (htmlCache.size > 60) htmlCache.clear()
+      htmlCache.set(src, clean)
+      if (alive) setHtml(clean)
+    })
+    return () => {
+      alive = false
+    }
+  }, [src])
+  if (!src) return null
+  return html === undefined ? <div className={cx('nhtml media-loading', className)} /> : <div className={cx('nhtml', className)} dangerouslySetInnerHTML={{ __html: html }} />
+}
+
+export const hasSolution = (q: Question) => !!(q.solution || q.solutionImage || q.solutionHtml)
+
+/** The solution that came with the question: text, picture, or a page of his notes. */
+export function SolutionBody({ q }: { q: Question }) {
+  return (
+    <>
+      {q.solution && <Rich text={q.solution} />}
+      <NoteHtml src={q.solutionHtml} />
+      <MediaImage src={q.solutionImage} alt="Solution" />
+    </>
+  )
+}
+
 export function PassageView({ passage }: { passage: Passage }) {
   return (
     <div className="passage">
@@ -96,6 +135,7 @@ export function QuestionStem({ q }: { q: Question }) {
           </div>
         </div>
       )}
+      <NoteHtml src={q.askHtml} className="ask" />
       {q.image && (q.tags.includes('paper') ? <MediaImage src={q.image} alt="Question from your paper" className="stem-img stem-paper" scale={0.6} /> : <MediaImage src={q.image} alt="Diagram" className="stem-img" />)}
     </div>
   )

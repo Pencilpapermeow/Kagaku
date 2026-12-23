@@ -10,7 +10,7 @@ import { useChapters } from '../db/queries'
 import { isPaperId } from '../paper/types'
 import { subjectOf } from '../content/syllabus'
 import { AnswerInput } from '../ui/answer'
-import { QuestionStem, Rich } from '../ui/content'
+import { hasSolution, QuestionStem, SolutionBody } from '../ui/content'
 import { Bar, Chip, Sheet, Stat, TopBar, cx, formatDuration } from '../ui/kit'
 import { VerifySheet } from '../ui/VerifySheet'
 import { AskAll, AskCard, TagPill } from '../ask/AskCard'
@@ -116,7 +116,11 @@ export function ResultPage() {
             <p>
               Your answer: <b>{describeResponse(oq, oresp)}</b> · Key: <b>{describeAnswer(oq)}</b> · Marks: <b>{open.marks}</b>
             </p>
-            {oq.solution && <Rich text={oq.solution} className="solution" />}
+            {hasSolution(oq) && (
+              <div className="solution">
+                <SolutionBody q={oq} />
+              </div>
+            )}
             <AskCard key={oq.id} q={oq} response={oresp} timeMs={open.timeMs} />
             {isPaperId(oq.id) && (
               <label className="field">

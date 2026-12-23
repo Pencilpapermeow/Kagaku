@@ -69,6 +69,9 @@ const questionBase = {
   passage: zId.optional(),
   solution: zRich.optional(),
   solutionImage: zMedia.optional(),
+  /** Drawings under the question, and the worked solution, as a piece of notes HTML (ui/html.ts cleans it). */
+  askHtml: zMedia.optional(),
+  solutionHtml: zMedia.optional(),
   source: zSource.optional(),
   verified: zVerified.default('unverified'),
   tags: z.array(z.string().max(60)).max(30).default([]),

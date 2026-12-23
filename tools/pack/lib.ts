@@ -4,7 +4,7 @@
 import 'fake-indexeddb/auto'
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { zipSync, strToU8 } from 'fflate'
+import { zipSync, strToU8, type Zippable } from 'fflate'
 import { preparePack, readPackSource, mapMediaRefs, type PackPreview } from '../../src/content/importer'
 import { sha256Hex } from '../../src/content/hash'
 import { zContentIndex, type ContentIndex } from '../../src/content/schema'
@@ -21,8 +21,10 @@ export async function zipDraft(dir: string): Promise<{ zip: Uint8Array; packJson
     return ref
   })
   if (missing.length) throw new Error(`Missing image files: ${missing.slice(0, 10).join(', ')}`)
-  // Images are already compressed; storing them avoids wasting time.
-  return { zip: zipSync(files, { level: 0 }), packJson }
+  // Images are already compressed; storing them avoids wasting time. Notes HTML and SVG shrink well.
+  const packed: Zippable = {}
+  for (const [name, data] of Object.entries(files)) packed[name] = /\.(html|svg)$/.test(name) || (name === 'pack.json' && packJson.id?.toString().startsWith('drill-')) ? [data, { level: 9 }] : data
+  return { zip: zipSync(packed, { level: 0 }), packJson }
 }
 
 export async function validate(bytes: Uint8Array): Promise<PackPreview> {

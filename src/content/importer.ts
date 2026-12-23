@@ -97,7 +97,7 @@ export async function readPackSource(input: Blob | string | Uint8Array): Promise
   }
 }
 
-const MEDIA_KEYS = new Set(['image', 'solutionImage'])
+const MEDIA_KEYS = new Set(['image', 'solutionImage', 'askHtml', 'solutionHtml'])
 
 /** Calls fn for every media ref in an item and replaces it with the result. */
 export function mapMediaRefs<T>(value: T, fn: (ref: string, path: string) => string, path = ''): T {
@@ -115,7 +115,7 @@ export function mapMediaRefs<T>(value: T, fn: (ref: string, path: string) => str
 
 function mimeFromName(name: string): string {
   const ext = name.split('.').pop()?.toLowerCase()
-  return ext === 'png' ? 'image/png' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'svg' ? 'image/svg+xml' : 'image/webp'
+  return ext === 'png' ? 'image/png' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'svg' ? 'image/svg+xml' : ext === 'html' ? 'text/html' : 'image/webp'
 }
 
 function decodeDataUri(uri: string): { bytes: Uint8Array; type: string } | undefined {
@@ -147,6 +147,8 @@ function identityOf(q: Question): unknown {
     f: q.format,
     s: q.stem,
     i: q.image ?? '',
+    // Only when present: ids of questions without it must stay what they were.
+    ...(q.askHtml ? { h: q.askHtml } : {}),
     o: 'options' in q ? pick(q.options) : undefined,
     l: 'left' in q ? pick(q.left) : undefined,
     r: 'right' in q ? pick(q.right) : undefined,

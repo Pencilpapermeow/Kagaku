@@ -10,7 +10,7 @@ import { markReviewed, reviewQueue, useReviewCounts, type ReviewFilter, type Rev
 import { reportQuestion } from '../engine/verify'
 import { withFix } from '../engine/session'
 import { AnswerInput } from '../ui/answer'
-import { QuestionStem, Rich, MediaImage } from '../ui/content'
+import { hasSolution, QuestionStem, SolutionBody } from '../ui/content'
 import { Bar, Button, Chip, Empty, TopBar, toast } from '../ui/kit'
 import { VerifySheet } from '../ui/VerifySheet'
 import { RememberCard } from './Chapter'
@@ -96,10 +96,9 @@ export function ReviewPage() {
               <>
                 <QuestionStem q={q} />
                 <AnswerInput q={q} value={undefined} onChange={() => {}} reveal variant="cbt" />
-                {(q.solution || q.solutionImage) && (
+                {hasSolution(q) && (
                   <div className="solution">
-                    <Rich text={q.solution} />
-                    <MediaImage src={q.solutionImage} />
+                    <SolutionBody q={q} />
                   </div>
                 )}
               </>
