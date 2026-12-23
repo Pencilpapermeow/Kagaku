@@ -61,8 +61,7 @@ test('ask Claude: the question goes out, the solution comes back under it', asyn
   await expect(page.getByRole('button', { name: 'Ask Claude' })).toHaveCount(0) // only after his own attempt
   await page.locator('.choice').first().click()
   await page.getByRole('button', { name: 'Check', exact: true }).click()
-  await page.getByRole('button', { name: 'Add my method' }).click()
-  await page.getByLabel('Your method or doubt').fill('I found the roots first')
+  await page.getByLabel('Message to Claude').fill('I found the roots first')
   await page.getByRole('button', { name: 'Ask Claude' }).click()
   await expect(page.getByText('Claude is solving…')).toBeVisible()
   expect(gh.issues).toHaveLength(1)

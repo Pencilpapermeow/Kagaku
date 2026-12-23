@@ -60,6 +60,8 @@ Features need a paid, capable AI; content can keep coming after 10 Nov through t
 ## Done (23 Dec)
 
 - [x] **Ask Claude** under every answered question (PYQ, practice, test result) and for all wrong ones of a set or test; crisp solution with one or more methods comes back into the app (`docs/ASK_CLAUDE.md`)
+- [x] First real question end to end (JM67-035): 21 s from question to solution. His task is "Kagaku solver" (Claude Code, GitHub event issue opened, follows `tools/ask/SOLVE.md` in the content repo)
+- [x] Message box for Claude shown before the first ask too
 - [x] Permanent tags for all 17,554 stored questions (JM35-042), shown on the question and searchable
 
 ## Dropped by Uttam (22 Dec)
@@ -68,7 +70,6 @@ Features need a paid, capable AI; content can keep coming after 10 Nov through t
 
 ## Waiting on Uttam
 
-- [ ] Ask Claude: token **Issues: Read and write**, and the GitHub event "issue opened" on the scheduled task "Kagaku: solve"; then one real question end to end
 
 - [ ] Give the content-repo token **Contents: Read and write** (GitHub → Settings → Developer settings → Fine-grained tokens → the Kagaku token → Edit), then Settings → "Sync between devices" on the iPad and the phone
 
@@ -81,6 +82,8 @@ Features need a paid, capable AI; content can keep coming after 10 Nov through t
 - [ ] Experiments (JA "General" physics): own chapter or inside Units and Measurement?
 
 ## Still to build
+
+- [ ] Base cards from each solved question (To Remember). His rule (23 Dec): no padding. An easy question gets 2: one rich concept card (what it is, proof, how it extends, e.g. Newton's formula for higher degree) and one card with 1-2 practice problems. Never repeat a card that exists; link the question to it instead
 
 - [ ] Try "Test from paper" on a real JA-style (Paper 1 / Paper 2) AITS PDF and its key when he sends one
 - [ ] Old JA matrix-match (several answers per row) keys can't be read yet — they show as doubts

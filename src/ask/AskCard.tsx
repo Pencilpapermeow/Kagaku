@@ -90,14 +90,14 @@ export function AskCard({ q, response, timeMs }: { q: Question; response?: Respo
     <>
       {state.solution && <SolutionView s={state.solution} q={q} />}
       <section className={cx('ask', state.solution && 'ask-more')}>
-        {writing && (
+        {(writing || !state.solution) && (
           <textarea
-            autoFocus
-            rows={3}
+            autoFocus={writing}
+            rows={2}
             value={note}
             maxLength={2000}
-            aria-label="Your method or doubt"
-            placeholder="Your method in short, or your exact doubt. Claude compares its steps with yours."
+            aria-label="Message to Claude"
+            placeholder="Optional: what you did, where you got stuck, or what kind of answer you want"
             onChange={(e) => setNote(e.target.value)}
           />
         )}
@@ -107,21 +107,14 @@ export function AskCard({ q, response, timeMs }: { q: Question; response?: Respo
               <PenLine size={15} /> Ask again about this question
             </button>
           ) : (
-            <>
-              <Button variant="primary" icon={<Sparkles size={17} />} disabled={busy || (!!state.solution && !note.trim())} onClick={send}>
-                Ask Claude
-              </Button>
-              {!writing && (
-                <button type="button" className="link-btn" onClick={() => setWriting(true)}>
-                  <PenLine size={15} /> Add my method
-                </button>
-              )}
-              {writing && (
-                <Button variant="ghost" onClick={() => setWriting(false)}>
-                  Close
-                </Button>
-              )}
-            </>
+            <Button variant="primary" icon={<Sparkles size={17} />} disabled={busy || (!!state.solution && !note.trim())} onClick={send}>
+              Ask Claude
+            </Button>
+          )}
+          {writing && (
+            <Button variant="ghost" onClick={() => setWriting(false)}>
+              Close
+            </Button>
           )}
         </div>
       </section>
