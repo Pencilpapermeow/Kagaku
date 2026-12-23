@@ -22,6 +22,8 @@ const zNotesIndex = z.object({
       file: z.string(),
       bytes: z.number(),
       sha256: z.string(),
+      /** Links to a part that is in another document: part → document. */
+      away: z.record(z.string(), z.string()).optional(),
     }),
   ),
 })
@@ -36,6 +38,7 @@ export interface NoteDocRow {
   bytes: number
   sha256: string
   order: number
+  away?: Record<string, string>
   /** The version on this device (sha256); missing: not downloaded yet. */
   have?: string
 }

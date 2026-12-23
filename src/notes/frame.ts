@@ -10,7 +10,7 @@ function bridge() {
   const start = () => {
     let links = [...document.querySelectorAll<HTMLAnchorElement>('nav a[href^="#"]')].map((a) => ({ id: a.getAttribute('href')!.slice(1), title: text(a) }))
     if (links.length < 2)
-      links = [...document.querySelectorAll('h2')].map((h, i) => {
+      links = [...document.querySelectorAll(document.querySelectorAll('h2').length > 1 ? 'h2' : 'h2, h3')].map((h, i) => {
         h.id ||= `kagaku-${i}`
         return { id: h.id, title: text(h) }
       })
@@ -31,6 +31,12 @@ function bridge() {
       },
       { passive: true },
     )
+    addEventListener('click', (e) => {
+      const id = (e.target as Element).closest?.('a[href^="#"]')?.getAttribute('href')?.slice(1)
+      if (!id || document.getElementById(id)) return
+      e.preventDefault()
+      send({ type: 'away', id })
+    })
     addEventListener('message', (e) => {
       if (e.source !== parent || !e.data || e.data.kagakuGo !== 1) return
       const { id, y } = e.data as { id?: string; y?: number }

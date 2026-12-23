@@ -33,6 +33,8 @@ export function NotePage() {
 
   const load = useCallback(() => {
     setError(undefined)
+    setUrl(undefined)
+    setLinks([])
     let made: string | undefined
     let alive = true
     openNote(id).then(
@@ -60,6 +62,10 @@ export function NotePage() {
         const place = (await db.kv.get(placeKey(id)))?.value as NotePlace | undefined
         if (start) go({ id: start })
         else if (place) go({ id: place.at, y: place.y })
+      } else if (e.data.type === 'away') {
+        const part = String(e.data.id)
+        const other = (await db.noteDocs.get(id))?.away?.[part]
+        if (other) nav(`/note/${other}?at=${encodeURIComponent(part)}`)
       } else if (e.data.type === 'place') {
         const now: NotePlace = { at: typeof e.data.at === 'string' ? e.data.at : undefined, y: Number(e.data.y) || 0 }
         setAt(now.at)
@@ -68,7 +74,7 @@ export function NotePage() {
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [id, start])
+  }, [id, start, nav])
 
   return (
     <div className="note-reader">
