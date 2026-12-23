@@ -1871,6 +1871,85 @@ a.ask-cards {
   overflow-y: hidden;
 }
 
+/* his JA notes */
+.ja-notes {
+  margin-bottom: 22px;
+}
+.ja-note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  margin-bottom: 8px;
+  padding: 10px 14px;
+  color: inherit;
+  text-decoration: none;
+}
+.ja-note > span:not(.muted) {
+  flex: 1;
+  min-width: 0;
+}
+.ja-note b,
+.ja-note span .small {
+  display: block;
+}
+.ja-note > svg {
+  flex: none;
+  color: var(--accent);
+}
+.ja-note > svg.ok {
+  color: var(--good);
+}
+.note-reader {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.note-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(6px + env(safe-area-inset-top)) 12px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.note-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-frame {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: #fff;
+}
+.note-wait {
+  padding: 40px;
+  text-align: center;
+}
+.note-links button {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.note-links button.on {
+  background: var(--accent-soft);
+  font-weight: 650;
+}
+
 /* ============ tests ============ */
 .test-hero {
   display: grid;

@@ -9,6 +9,7 @@ import type { Chapter } from '../content/syllabus'
 import type { PaperFileRow, UserPaperRow } from '../paper/types'
 import type { InkNoteRow } from '../ink/types'
 import type { AskRow, ClaudeSolution, FamilyRow } from '../ask/types'
+import type { NoteDocRow } from '../notes/store'
 
 export type Stored<T> = T & { packId: string }
 
@@ -205,6 +206,8 @@ export class KagakuDB extends Dexie {
   asks!: EntityTable<AskRow, 'id'>
   solutions!: EntityTable<ClaudeSolution, 'id'>
   families!: EntityTable<FamilyRow, 'id'>
+  noteDocs!: EntityTable<NoteDocRow, 'id'>
+  noteFiles!: EntityTable<{ id: string; gz: Uint8Array }, 'id'>
   kv!: EntityTable<KvRow, 'key'>
 
   constructor(name = 'kagaku') {
@@ -270,6 +273,8 @@ export class KagakuDB extends Dexie {
     this.version(7)
       .stores({ families: 'id, qid, chapter, at' })
       .upgrade((tx) => tx.table('kv').delete('ask-cursor'))
+    // v8: his JA notes for reading offline (list and files apart, so the list stays quick).
+    this.version(8).stores({ noteDocs: 'id, order, *chapterIds', noteFiles: 'id' })
   }
 }
 

@@ -16,6 +16,7 @@ import { SUBJECT_COLOR } from './Home'
 import { GaltiList } from './Notebooks'
 import { chapterInk, createInkNote } from '../ink/store'
 import { InkCard } from '../ink/InkCard'
+import { ChapterNotes } from '../notes/NoteList'
 import { Families, useFamilies } from '../ask/Family'
 import { FAMILY_PACK } from '../ask/family'
 import { BANK_IDS, BANKS, bankOf, type BankId } from '../engine/pyq'
@@ -28,7 +29,7 @@ export function ChapterPage() {
   const [params, setParams] = useSearchParams()
   const tab = (params.get('tab') as Tab) || 'remember'
   const stats = useChapterStats()?.get(cid)
-  const notesCount = useLive(`notes-count:${cid}`, async () => (await db.notes.where('chapter').equals(cid).count()) + (await db.ink.where('chapter').equals(cid).count()))
+  const notesCount = useLive(`notes-count:${cid}`, async () => (await db.notes.where('chapter').equals(cid).count()) + (await db.ink.where('chapter').equals(cid).count()) + (await db.noteDocs.where('chapterIds').equals(cid).count()))
   if (!ch) return <TopBar title="Chapter not found" />
   const unit = getSubject(ch.subject).units.find((u) => u.id === ch.unit)?.name
 
@@ -296,6 +297,7 @@ function NotesTab({ chapter }: { chapter: string }) {
   const write = async () => nav(`/ink/${await createInkNote(chapter)}`)
   return (
     <div className="notes">
+      <ChapterNotes chapter={chapter} />
       <section className="ink-section">
         <div className="ink-head">
           <h3 className="section-title small">Handwritten points{ink?.length ? ` · ${ink.length}` : ''}</h3>

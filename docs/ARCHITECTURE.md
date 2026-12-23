@@ -101,3 +101,12 @@ Inside a Claude cloud container Playwright 1.56.1 matches the pre-installed Chro
 - **A screen**: a file in `src/pages`, a route in `App.tsx`, an e2e check for no sideways scroll.
 - **Database change**: add the next `this.version(n).stores(...)` in `db.ts` (never edit earlier versions; v2 added `userPapers`, `paperFiles`, v4 the PYQ index) with an `upgrade` if rows need rewriting.
 - **A paper layout the reader misses**: add a unit test with its lines to `src/paper/layout.test.ts` (or a key format to `answerKey.test.ts`) first. `work/harness/run.mts`-style scripts (git-ignored `work/`) can run a real PDF through the same code in Node with `pdfjs-dist`; real papers never go into the repo.
+
+## JA notes (`src/notes/`)
+
+His own notes (made as Claude artifacts) open inside a chapter's Notes tab, full screen and with their live
+pictures, also without internet. They are on the branch `notes` of the private repo (`index.json`, `pages/*.html.gz`,
+`text/*.md` for Claude), built by `tools/notes/build.py` there; the content is never rewritten. `store.ts` keeps
+list and pages on the device (`noteDocs`, `noteFiles`), `frame.ts` runs a page in a sandboxed frame without network
+or access to the app, `NotePage.tsx` is the reader (contents, opens at the last place). No PDFs or page pictures:
+he wants live notes, and he decides which notes go in.

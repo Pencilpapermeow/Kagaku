@@ -7,8 +7,8 @@ import { importPack } from './importer'
 
 const API = 'https://api.github.com'
 
-export async function getRaw(repo: string, token: string, path: string): Promise<Response> {
-  const res = await fetch(`${API}/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}`, {
+export async function getRaw(repo: string, token: string, path: string, branch?: string): Promise<Response> {
+  const res = await fetch(`${API}/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}${branch ? `?ref=${encodeURIComponent(branch)}` : ''}`, {
     headers: {
       Accept: 'application/vnd.github.raw+json',
       Authorization: `Bearer ${token}`,

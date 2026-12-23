@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
+import { NotePage } from './notes/NotePage'
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Shell } from './ui/Shell'
 import { HomePage } from './pages/Home'
@@ -96,6 +97,7 @@ export function App() {
         {/* Full-screen moods: practice and the CBT test hide the navigation. */}
         <Route path="/practice" element={<PracticePage />} />
         <Route path="/test/:id" element={<CbtPage />} />
+        <Route path="/note/:id" element={<NotePage />} />
         <Route path="/pyq/solve" element={<PyqSolvePage />} />
         <Route
           path="/ink/:id"
