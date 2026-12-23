@@ -204,7 +204,9 @@ test('imports a .kagaku file: text question with a small diagram, options shuffl
   await expect(page.getByRole('button', { name: 'Remove Diagram pack' })).toBeVisible()
   await page.goto('#/practice?c=phy.ray-optics&m=questions')
   await expect(page.getByAltText('Diagram')).toBeVisible()
-  await page.locator('.choice', { hasText: 'positive' }).click()
+  // Now and then practice takes the right option out and "None of these" is right.
+  const positive = page.locator('.choice', { hasText: 'positive' })
+  await ((await positive.count()) ? positive : page.locator('.choice', { hasText: 'None of these' })).click()
   await page.getByRole('button', { name: 'Check' }).click()
   await expect(page.locator('.feedback.good')).toBeVisible()
 })
