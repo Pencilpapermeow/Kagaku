@@ -5,6 +5,14 @@ import type { Question } from '../content/schema'
 import { fakeIssues } from '../test/fakeIssues'
 import { askText, buildAsk, hisAnswer, withShownLetters } from './build'
 import { askClaude, flush, parseSolution, poll, ringAgain } from './engine'
+import family from '../test/family.json'
+import { buildPractice, buildSlots } from '../engine/session'
+import { materialize } from '../engine/adaptive'
+import { levelOf } from '../engine/generate'
+import { makeRng } from '../engine/rng'
+import { packMathProblems } from '../content/mathcheck'
+import { recordAttempt } from '../engine/progress'
+import { nextRivals } from './family'
 import { findByTag, refreshTags, tagOf } from './tags'
 
 const q = {
@@ -110,6 +118,55 @@ describe('the journey', () => {
     expect(parseSolution('hello', 0)).toBeUndefined()
     expect(parseSolution('<!-- kagaku-solution -->\n```json\n{bad\n```', 0)).toBeUndefined()
     expect(parseSolution('<!-- kagaku-solution -->\n```json\n{"id":"a","qid":"b","methods":"x"}\n```', 0)?.methods).toEqual([])
+  })
+})
+
+describe('cards from a solved question', () => {
+  const send = async () => {
+    await askClaude(q)
+    await flush()
+    gh.solve(answer)
+    await poll()
+    expect((await db.asks.toArray())[0].cardsAt).toBeGreaterThan(0)
+    gh.cards(() => ({ ...family, ja: { qid: 'jm-2', tag: 'JA19-001' } }))
+    await poll()
+  }
+  it('come after the solution, once, with their problems', async () => {
+    await send()
+    const [f] = await db.families.toArray()
+    expect(f).toMatchObject({ qid: 'jm-1', chapter: 'phy.current-electricity' })
+    expect(f.problems).toHaveLength(6)
+    expect((await db.asks.toArray())[0].cardsAt).toBeUndefined()
+    // Asked again, or a problem of the family itself: no second family.
+    expect((await buildAsk('a2', q))[0]).toContain('"cards":false')
+    expect((await buildAsk('a3', (await db.questions.get(f.problems[0]))!))[0]).toContain('"cards":false')
+    // Sent twice: still one family.
+    gh.comments.push({ ...gh.comments.at(-1)!, at: new Date(Date.now() + 5000).toISOString() })
+    await poll()
+    expect(await db.families.count()).toBe(1)
+    expect(await db.questions.where('packId').equals('family').count()).toBe(6)
+  })
+  it('gives harder problems at a higher level, from To Remember only', async () => {
+    await send()
+    const at = async (level: 1 | 4) => {
+      const slots = await buildSlots({ mode: 'generated', chapters: [q.chapter], size: 15, seed: 1 })
+      expect(slots).toHaveLength(6)
+      return slots.map((s) => levelOf(materialize(s, level, makeRng(1))!))
+    }
+    expect(await at(1)).toEqual([1, 2, 2, 3, 3, 4])
+    expect(await at(4)).toEqual([4, 3, 3, 2, 2, 1])
+    expect((await buildPractice({ mode: 'questions', chapters: [q.chapter], size: 15, seed: 1 })).map((x) => x.id).sort()).toEqual(['jm-1', 'jm-2'])
+    expect((await buildPractice({ mode: 'family', parent: 'jm-1', size: 15, seed: 1 })).map(levelOf)).toEqual([1, 2, 2, 3, 3, 4])
+  })
+  it('after the parent is beaten, the JEE Advanced one is next', async () => {
+    await send()
+    expect((await nextRivals('jm-1')).map((r) => r.qid)).toEqual(['jm-1', 'jm-2'])
+    await recordAttempt({ q, qid: 'jm-1', verdict: { correct: true, partial: false, rightChosen: 1, attempted: true }, response: undefined, mode: 'practice', timeMs: 1, at: Date.now() + 60_000 })
+    expect((await nextRivals('jm-1')).map((r) => r.tag)).toEqual(['JA19-001'])
+  })
+  it('the sample family renders without a maths error', () => {
+    const p = { questions: family.problems, remember: family.cards.map((c) => ({ kind: 'note', title: c.title, body: [c.ask, c.say, c.why, c.more, c.limits, c.trap].join('\n') })) }
+    expect(packMathProblems(p as never)).toEqual([])
   })
 })
 

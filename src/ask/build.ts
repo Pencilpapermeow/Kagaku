@@ -9,6 +9,7 @@ import { ASSERTION_TEXT, effectiveAnswer, type Response } from '../engine/markin
 import { withFix } from '../engine/session'
 import { isLettersOnly, labelAt, NOTA_ID, NOTA_TEXT } from '../engine/variants'
 import { mediaBlob } from '../ui/content'
+import { wantsCards } from './family'
 import { tagOf } from './tags'
 import type { AskPicture } from './types'
 
@@ -131,6 +132,8 @@ export async function buildAsk(id: string, shown: Question, extras: AskExtras = 
     tag,
     format: q.format,
     pics: pics.length,
+    ch: q.chapter,
+    ...((await wantsCards(q.id)) ? {} : { cards: false }),
     ...(q.bonus ? {} : { k: hide(effectiveAnswer(q)) }),
     ...(q.format === 'single' && q.accept ? { k2: hide(q.accept) } : {}),
     ...(q.format === 'numerical' && q.tolerance ? { tol: q.tolerance } : {}),

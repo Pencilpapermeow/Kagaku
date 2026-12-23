@@ -1,16 +1,19 @@
 // Builds practice sessions and test question lists from what is stored.
 
-import { db, type AttemptRow, type GaltiRow, type QMetaRow } from '../db/db'
+import { db, type AttemptRow, type GaltiRow, type QMetaRow, type QuestionRow } from '../db/db'
 import type { Question, QuestionFormat } from '../content/schema'
 import { factsOf, generateFrom, generateOne, isGeneratedId, LEVELS, parseGeneratedId } from './generate'
-import type { Slot } from './adaptive'
+import type { ProblemPool, Slot } from './adaptive'
+import { FAMILY_PACK, familyProblems } from '../ask/family'
 import { makeRng, shuffle, type Rng } from './rng'
 
-export type PracticeMode = 'mixed' | 'questions' | 'generated' | 'mistakes' | 'bookmarks' | 'doubtful'
+export type PracticeMode = 'mixed' | 'questions' | 'generated' | 'mistakes' | 'bookmarks' | 'doubtful' | 'family'
 
 export interface SessionParams {
   chapters?: string[]
   mode: PracticeMode
+  /** Mode 'family': the solved question whose own problems are practised. */
+  parent?: string
   format?: QuestionFormat
   size: number
   seed: number
@@ -45,6 +48,8 @@ async function attemptsOf(ids: string[]): Promise<AttemptRow[]> {
 }
 
 export async function buildPractice(p: SessionParams): Promise<Question[]> {
+  // Easiest first, as they were written: each one prepares the next.
+  if (p.mode === 'family') return p.parent ? familyProblems(p.parent) : []
   const rng = makeRng(p.seed)
   let pool: Question[] = []
   const inChapters = <T extends { chapter: string }>(x: T) => !p.chapters || p.chapters.includes(x.chapter)
@@ -67,6 +72,7 @@ export async function buildPractice(p: SessionParams): Promise<Question[]> {
     pool = (await questionsByIds(rows.map((r) => r.qid))).filter(inChapters)
   } else {
     if (p.mode !== 'generated') pool = p.chapters ? await db.questions.where('chapter').anyOf(p.chapters).toArray() : await db.questions.toArray()
+    if (p.mode === 'questions') pool = pool.filter((q) => (q as QuestionRow).packId !== FAMILY_PACK)
     if (p.mode !== 'questions') pool = pool.concat(await generatedFor(p.chapters, rng))
   }
   if (p.format) pool = pool.filter((q) => q.format === p.format)
@@ -106,8 +112,11 @@ export async function buildSlots(p: SessionParams): Promise<Slot[]> {
   if (p.mode !== 'mixed' && p.mode !== 'generated') return (await buildPractice(p)).map((q) => ({ type: 'question', q }))
 
   const rng = makeRng(p.seed)
-  const stored: Question[] =
-    p.mode === 'mixed' ? (p.chapters ? await db.questions.where('chapter').anyOf(p.chapters).toArray() : await db.questions.toArray()).filter((q) => !p.format || q.format === p.format) : []
+  const rows = p.mode === 'generated' ? await db.questions.where('packId').equals(FAMILY_PACK).toArray() : p.chapters ? await db.questions.where('chapter').anyOf(p.chapters).toArray() : await db.questions.toArray()
+  // Problems from his solved questions wait in a pool: which one comes depends on the level by then.
+  const pool: ProblemPool = { left: [] }
+  const inPool = (q: Question) => q.tags.includes('family')
+  const stored: Question[] = rows.filter((q) => (!p.chapters || p.chapters.includes(q.chapter)) && (!p.format || q.format === p.format))
   const items = p.chapters ? await db.remember.where('chapter').anyOf(p.chapters).toArray() : await db.remember.toArray()
   let facts = items.flatMap(factsOf)
   if (p.format) {
@@ -142,13 +151,14 @@ export async function buildSlots(p: SessionParams): Promise<Slot[]> {
   for (const a of attempts) if (a.correct) lastRight.set(a.qid, Math.max(lastRight.get(a.qid) ?? 0, a.at))
   const weekAgo = Date.now() - 7 * 864e5
 
-  const scored: { slot: Slot; s: number }[] = [
+  const scored: { slot: Slot; s: number; own?: Question }[] = [
     ...stored.map((q, i) => {
       let s = rng()
       if (!seen.has(q.id)) s += 1
       if (galti[i]?.status === 'active') s += 0.7
       if ((lastRight.get(q.id) ?? 0) > weekAgo) s -= 0.5
-      return { slot: { type: 'question', q: withFix(q, metas[i]) } as Slot, s }
+      const own = withFix(q, metas[i])
+      return { slot: (inPool(q) ? { type: 'problem', pool } : { type: 'question', q: own }) as Slot, s, own }
     }),
     ...facts.map((f) => {
       const k = factKey(f.r.id, f.rows)
@@ -160,6 +170,7 @@ export async function buildSlots(p: SessionParams): Promise<Slot[]> {
     }),
   ]
   scored.sort((a, b) => b.s - a.s)
+  pool.left = scored.filter((x) => x.slot.type === 'problem').map((x) => x.own!)
   return shuffle(
     scored.slice(0, p.size).map((x) => x.slot),
     rng,

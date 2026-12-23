@@ -46,7 +46,7 @@ export async function chapterStats(): Promise<[string, ChapterStat][]> {
   const ids = [...new Set([...ALL_BASE.map((c) => c.id), ...extra, ...attempts.map((a) => a.chapter), ...galti.map((g) => g.chapter)])]
   const [total, remember] = await Promise.all([
     Promise.all(ids.map((c) => db.questions.where('chapter').equals(c).count())),
-    Promise.all(ids.map((c) => db.remember.where('chapter').equals(c).count())),
+    Promise.all(ids.map(async (c) => (await db.remember.where('chapter').equals(c).count()) + (await db.families.where('chapter').equals(c).count()))),
   ])
   const m = new Map<string, ChapterStat>(ids.map((c, i) => [c, { total: total[i], done: 0, remember: remember[i], galti: 0 }]))
   const done = new Map<string, Set<string>>()

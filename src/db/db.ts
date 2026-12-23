@@ -8,7 +8,7 @@ import type { Passage, Paper, Question, Remember, MarkingScheme } from '../conte
 import type { Chapter } from '../content/syllabus'
 import type { PaperFileRow, UserPaperRow } from '../paper/types'
 import type { InkNoteRow } from '../ink/types'
-import type { AskRow, ClaudeSolution } from '../ask/types'
+import type { AskRow, ClaudeSolution, FamilyRow } from '../ask/types'
 
 export type Stored<T> = T & { packId: string }
 
@@ -204,6 +204,7 @@ export class KagakuDB extends Dexie {
   packSources!: EntityTable<PackSourceRow, 'id'>
   asks!: EntityTable<AskRow, 'id'>
   solutions!: EntityTable<ClaudeSolution, 'id'>
+  families!: EntityTable<FamilyRow, 'id'>
   kv!: EntityTable<KvRow, 'key'>
 
   constructor(name = 'kagaku') {
@@ -264,6 +265,11 @@ export class KagakuDB extends Dexie {
       solutions: 'id, qid, at',
       kv: 'key',
     })
+    // v7: cards made from solved questions. They come in the same comments as the solutions, so
+    // all comments are read once more (an older app version skipped the ones with cards).
+    this.version(7)
+      .stores({ families: 'id, qid, chapter, at' })
+      .upgrade((tx) => tx.table('kv').delete('ask-cursor'))
   }
 }
 

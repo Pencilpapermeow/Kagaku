@@ -1,13 +1,14 @@
 // Adaptive practice for "To Remember" questions.
 //
 //  - Level: 2 right in a row → one level harder; 2 wrong (or skipped) in a row → one level easier.
-//    A partly-right answer keeps the level. Only questions made from To Remember count.
+//    A partly-right answer keeps the level. Only questions from To Remember count: made from its
+//    tables and trends, or written by Claude (each with a level) for a question he solved.
 //  - Repetition: a fact he gets wrong comes back 3–5 questions later, asked a different way,
 //    up to twice per session. For table questions only the rows he actually got wrong come back.
 //  - Questions are made when their turn comes, so they always use the level reached by then.
 
 import type { Question, QuestionFormat, Remember } from '../content/schema'
-import { generateOne, isGeneratedId, MAX_LEVEL, parseGeneratedId, type Level } from './generate'
+import { generateOne, isGeneratedId, levelOf, MAX_LEVEL, parseGeneratedId, type Level } from './generate'
 import type { Response, Verdict } from './marking'
 import type { Rng } from './rng'
 
@@ -15,8 +16,32 @@ export const LEVEL_UP_AFTER = 2
 export const LEVEL_DOWN_AFTER = 2
 export const MAX_REPEATS = 2
 
-/** One place in a practice session: a stored question, or a fact asked about when reached. */
-export type Slot = { type: 'question'; q: Question } | { type: 'fact'; r: Remember; rows: number[]; repeat?: number; avoid?: string[] }
+/** Problems made from his solved questions, best first. All their places in a session share one pool. */
+export interface ProblemPool {
+  left: Question[]
+}
+
+/**
+ * One place in a practice session: a stored question, a fact asked about when reached, or "the
+ * next problem at the level he has by then" from the pool.
+ */
+export type Slot =
+  | { type: 'question'; q: Question }
+  | { type: 'fact'; r: Remember; rows: number[]; repeat?: number; avoid?: string[] }
+  | { type: 'problem'; pool: ProblemPool }
+
+/** Takes the problem nearest to the level out of the pool (the harder one if two are as near). */
+export function takeProblem(pool: ProblemPool, level: Level): Question | undefined {
+  const far = (q: Question) => {
+    const d = (levelOf(q) ?? 1) - level
+    return d >= 0 ? d : 0.5 - d
+  }
+  let best = 0
+  pool.left.forEach((q, i) => {
+    if (far(q) < far(pool.left[best])) best = i
+  })
+  return pool.left.splice(best, 1)[0]
+}
 
 export interface LevelState {
   level: Level
@@ -41,6 +66,7 @@ export function stepLevel(s: LevelState, v: Verdict): { next: LevelState; change
 /** The question for a slot, at the given level. Undefined if the fact can't make one. */
 export function materialize(slot: Slot, level: Level, rng: Rng, format?: QuestionFormat): Question | undefined {
   if (slot.type === 'question') return slot.q
+  if (slot.type === 'problem') return takeProblem(slot.pool, level)
   const q = generateOne(slot.r, { level, rng, rows: slot.rows.length ? slot.rows : undefined, avoid: slot.avoid, format })
   if (q && slot.repeat) return { ...q, tags: [...q.tags, 'repeat'] }
   return q
@@ -75,6 +101,7 @@ export function missedRows(q: Question, r: Response | undefined): number[] {
 
 /** The slot that brings a missed fact back, or undefined (not generated, or repeated enough). */
 export function repeatOf(slot: Slot, q: Question, r: Response | undefined): Slot | undefined {
+  if (slot.type === 'problem') return { type: 'question', q: { ...q, tags: [...q.tags, 'repeat'] } }
   if (slot.type !== 'fact' || !isGeneratedId(q.id)) return
   const repeat = (slot.repeat ?? 0) + 1
   if (repeat > MAX_REPEATS) return

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Bookmark, BookmarkCheck, Flag, Flame, PartyPopper, RotateCcw, ShieldCheck, X } from 'lucide-react'
+import { Bookmark, BookmarkCheck, Flag, Flame, PartyPopper, RotateCcw, ShieldCheck, Swords, X } from 'lucide-react'
 import { db, GALTI_REASONS, GALTI_REASON_LABEL, type GaltiReason } from '../db/db'
 import { getSetting, setSetting, useSettings } from '../db/settings'
 import { useChapters } from '../db/queries'
@@ -22,6 +22,9 @@ import { QuestionStem, Rich, MediaImage } from '../ui/content'
 import { Bar, Button, Chip, Empty, Stat, cx, formatDuration, toast } from '../ui/kit'
 import { VerifySheet } from '../ui/VerifySheet'
 import { AskCard, TagPill } from '../ask/AskCard'
+import { openRivals } from '../ask/Family'
+import { familyOf, isFamilyId, nextRivals } from '../ask/family'
+import { useTag } from '../ask/tags'
 
 interface Done {
   q: Question
@@ -38,6 +41,7 @@ export function PracticePage() {
   const chapters = useChapters()
   const chapterIds = params.get('c')?.split(',').filter(Boolean)
   const mode = (params.get('m') as PracticeMode) || 'mixed'
+  const parent = params.get('q') ?? undefined
   const format = (params.get('f') as QuestionFormat) || undefined
   const lvKey = levelKey(chapterIds)
   const [seed, setSeed] = useState(randomSeed)
@@ -58,7 +62,7 @@ export function PracticePage() {
 
   useEffect(() => {
     let alive = true
-    Promise.all([buildSlots({ chapters: chapterIds, mode, format, size: settings.practiceSize, seed }), getSetting('practiceLevels')]).then(([list, levels]) => {
+    Promise.all([buildSlots({ chapters: chapterIds, mode, parent, format, size: settings.practiceSize, seed }), getSetting('practiceLevels')]).then(([list, levels]) => {
       if (!alive) return
       const level = clampLevel(levels?.[lvKey] ?? 1)
       rng.current = makeRng(seed ^ 0x9e3779b9)
@@ -74,7 +78,7 @@ export function PracticePage() {
     return () => {
       alive = false
     }
-  }, [seed, mode, format, params.get('c'), settings.practiceSize])
+  }, [seed, mode, parent, format, params.get('c'), settings.practiceSize])
 
   // Make the question for the current place when it is reached, at the level reached by then
   // (before paint, so moving on never flashes an empty screen).
@@ -97,7 +101,7 @@ export function PracticePage() {
   const bookmarked = useLiveQuery(async () => (q ? !!(await db.bookmarks.get(q.id)) : false), [q?.id], false)
   const galtiRow = useLiveQuery(async () => (q ? db.galti.get(q.id) : undefined), [q?.id])
   const meta = useLiveQuery(async () => (q ? db.qmeta.get(q.id) : undefined), [q?.id])
-  const hasFacts = useMemo(() => !!slots?.some((x) => x.type === 'fact'), [slots])
+  const hasFacts = useMemo(() => !!slots?.some((x) => x.type !== 'question'), [slots])
 
   const submit = useCallback(async () => {
     if (!q || verdict || !slots) return
@@ -108,7 +112,7 @@ export function PracticePage() {
     setCombo((c) => (v.correct ? c + 1 : 0))
     setCheer(v.correct ? CHEERS[Math.floor(Math.random() * CHEERS.length)] : '')
     const slot = slots[i]
-    if (slot?.type === 'fact') {
+    if (slot && slot.type !== 'question') {
       const { next, change } = stepLevel(lv, v)
       setLv(next)
       if (change) {
@@ -150,6 +154,7 @@ export function PracticePage() {
         onAgain={() => setSeed(randomSeed())}
         onMistakes={() => nav('/practice?m=mistakes' + (chapterIds ? `&c=${chapterIds.join(',')}` : ''))}
         onExit={() => nav(-1)}
+        parent={mode === 'family' ? parent : undefined}
       />
     )
   if (!q || shownSlot.current !== slots[i]) return <div className="practice loading" />
@@ -170,6 +175,7 @@ export function PracticePage() {
         <div className="pcard-meta">
           <span className="pill">{FORMAT_LABEL[q.format]}</span>
           <TagPill qid={q.id} />
+          {isFamilyId(q.id) && <ParentPill qid={q.id} level={levelOf(q)} />}
           <span className="muted small">{chapterName.get(q.chapter)}</span>
           {q.source?.label && <span className="muted small">· {q.source.label}</span>}
           {generated && <span className="pill pill-accent">To Remember{levelOf(q) ? ` · Lv ${levelOf(q)}` : ''}</span>}
@@ -314,9 +320,24 @@ export async function report(qid: string) {
   }
 }
 
-function Summary({ done, peak, onAgain, onMistakes, onExit }: { done: Done[]; peak?: Level; onAgain: () => void; onMistakes: () => void; onExit: () => void }) {
+/** "from JM67-035" on a problem that was made from that question. */
+function ParentPill({ qid, level }: { qid: string; level?: Level }) {
+  const family = useLiveQuery(() => familyOf(qid), [qid])
+  const tag = useTag(family?.qid) ?? family?.tag
+  return (
+    <span className="pill pill-accent">
+      {[tag && `from ${tag}`, level && `Lv ${level} · ${LEVEL_NAME[level]}`].filter(Boolean).join(' · ')}
+    </span>
+  )
+}
+
+function Summary({ done, peak, onAgain, onMistakes, onExit, parent }: { done: Done[]; peak?: Level; onAgain: () => void; onMistakes: () => void; onExit: () => void; parent?: string }) {
+  const nav = useNavigate()
+  const rivals = useLiveQuery(async () => (parent ? nextRivals(parent) : []), [parent], [])
+
   const right = done.filter((d) => d.verdict.correct).length
   const attempted = done.filter((d) => d.verdict.attempted).length
+  const fight = right === done.length && rivals.length > 0
   const time = done.reduce((a, d) => a + d.timeMs, 0)
   const pct = attempted ? Math.round((right / attempted) * 100) : 0
   return (
@@ -333,7 +354,12 @@ function Summary({ done, peak, onAgain, onMistakes, onExit }: { done: Done[]; pe
         {peak && <Stat label="Top level" value={`${peak} · ${LEVEL_NAME[peak]}`} tone="accent" />}
       </div>
       <div className="summary-actions">
-        <Button variant="primary" size="lg" icon={<RotateCcw size={18} />} onClick={onAgain}>
+        {fight && (
+          <Button variant="primary" size="lg" icon={<Swords size={18} />} onClick={() => openRivals(nav, rivals)}>
+            Now beat {rivals[0].tag ?? 'the parent question'}
+          </Button>
+        )}
+        <Button variant={fight ? 'soft' : 'primary'} size="lg" icon={<RotateCcw size={18} />} onClick={onAgain}>
           Practise again
         </Button>
         {done.some((d) => !d.verdict.correct) && <Button onClick={onMistakes}>Only my mistakes</Button>}

@@ -1,10 +1,10 @@
 # Ask Claude
 
-He answers a question, taps **Ask Claude**, and a Claude chat in his "Kagaku" project solves it. The solution
+He answers a question, taps **Ask Claude**, and a Claude chat solves it. The solution
 appears under the question, on every device with his token.
 
 ```
-Kagaku ──(issue + comments)──▶ kagaku-content ──(issue opened)──▶ scheduled task "Kagaku: solve"
+Kagaku ──(issue + comments)──▶ kagaku-content ──(issue opened)──▶ scheduled task "Kagaku solver"
    ▲                                                                   │ tools/ask/kagaku.py get / put
    └──────────────(new comments, read every 6 s while waiting)◀────────┘
 ```
@@ -26,5 +26,11 @@ normal Pro limit.
 - **Tags** (`src/ask/tags.ts`): `JM35-042` = JEE Main, chapter 35, question 42; JA = JEE Advanced/IIT-JEE, KG = drills;
   chapters without a number in his list are 96 and up. The list is `tags.json` in the content repo, append-only:
   after adding packs run `python3 tools/ask/make_tags.py` there. Search opens a question by its tag.
+- **Cards** (`src/ask/family.ts`, `Family.tsx`): after the solution the same chat writes a "family" for the question
+  (`kagaku-cards` + JSON): 1 to 4 concept cards (`db.families`) and 4 to 6 problems (`db.questions`, pack `family`, ids
+  `c:<ask id>:<n>`, tag `lv:1` to `lv:4`). One family per parent; the problems of a family never get their own.
+  Shown in To Remember, practised with "From To Remember": those places in a session take the next problem at the
+  level he has by then (`takeProblem` in `engine/adaptive.ts`). When all are right the parent comes back, then the
+  JEE Advanced PYQ on the same idea (`nextRivals`). The solver's script checks shape, LaTeX and every number.
 - The token needs **Issues: Read and write** for `kagaku-content` (Contents: Read stays for the packs).
 - Tests: `src/ask/ask.test.ts`, `tests/e2e/ask.spec.ts` (GitHub stand-in: `src/test/fakeIssues.ts`).

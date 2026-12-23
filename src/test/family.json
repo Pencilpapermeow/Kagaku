@@ -1,0 +1,153 @@
+{
+ "cards": [
+  {
+   "title": "Newton's relation: powers of roots without the roots",
+   "ask": "$\\alpha,\\beta$ are the roots of $ax^{2}+bx+c=0$ and $U_{n}=\\alpha^{n}+\\beta^{n}$. Without finding $\\alpha$ or $\\beta$, how can $U_{10}$, $U_{9}$ and $U_{8}$ be tied to each other? Which three numbers do the tying?",
+   "say": "$$aU_{n+2}+bU_{n+1}+cU_{n}=0$$",
+   "why": "Root ka matlab hi yahi hai ki use equation mein daalo to zero aata hai: $a\\alpha^{2}+b\\alpha+c=0$.\nAb socho, zero ko kisi bhi cheez se guna karo, zero hi rahega. To $\\alpha^{n}$ se guna kar do: $a\\alpha^{n+2}+b\\alpha^{n+1}+c\\alpha^{n}=0$. Hamne kuch naya nahi maana, bas usi equation ko $n$ seedhi upar chadha diya.\n$\\beta$ bhi usi equation ka root hai, to uski bhi yahi line banegi: $a\\beta^{n+2}+b\\beta^{n+1}+c\\beta^{n}=0$.\nDono lines jodo. $\\alpha^{n+2}+\\beta^{n+2}$ to $U_{n+2}$ hi hai, aur baaki jodiyan bhi waise hi ban jaati hain. Bas, ho gaya.\nYaani jo teen numbers equation mein baithe hain, wahi $a,b,c$ lagataar teen $U$ ko baandhte hain. Isliye $U_{10}$ jaisa bada number dekhkar darna nahi hai, bas equation ke coefficients dhoondhne hain.",
+   "more": "**Difference too:** $P_{n}=\\alpha^{n}-\\beta^{n}$ obeys the same relation (subtract the two lines instead of adding). So does any mix $A\\alpha^{n}+B\\beta^{n}$.\n**Cubic:** the roots of $ax^{3}+bx^{2}+cx+d=0$ tie four terms in a row: $aS_{n+3}+bS_{n+2}+cS_{n+1}+dS_{n}=0$. Degree $k$ ties $k+1$ terms, by the same proof.\n**Where to start:** $U_{0}=2$ (not $1$, because $\\alpha^{0}+\\beta^{0}=1+1$) and $U_{1}=-\\frac{b}{a}$. From these two, every other $U_{n}$ follows.",
+   "limits": "The terms must be in a row ($n$, $n+1$, $n+2$) and come from the roots of one equation. $U_{10}$ and $U_{8}$ alone, without $U_{9}$, are not tied by these three numbers.",
+   "trap": "The signs of $b$ and $c$ come along. From $x^{2}+\\sqrt{2}x-8=0$ we get $U_{10}+\\sqrt{2}U_{9}=+8U_{8}$, not $-8U_{8}$. And if $a\\neq1$, don't forget it in front of $U_{n+2}$.",
+   "figure": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 190\" font-family=\"sans-serif\" font-size=\"15\" text-anchor=\"middle\"><rect width=\"320\" height=\"190\" fill=\"#fff\"/><g fill=\"none\" stroke=\"#1d1d22\" stroke-width=\"2\"><rect x=\"20\" y=\"20\" width=\"70\" height=\"42\" rx=\"8\"/><rect x=\"125\" y=\"20\" width=\"70\" height=\"42\" rx=\"8\"/><rect x=\"230\" y=\"20\" width=\"70\" height=\"42\" rx=\"8\"/></g><g fill=\"#1d1d22\" font-weight=\"700\"><text x=\"55\" y=\"47\">U₁₀</text><text x=\"160\" y=\"47\">U₉</text><text x=\"265\" y=\"47\">U₈</text></g><g stroke=\"#6a3fd1\" stroke-width=\"2\"><path d=\"M55 64V96M160 64V96M265 64V96\"/></g><g fill=\"#6a3fd1\" font-weight=\"700\" font-size=\"17\"><text x=\"55\" y=\"116\">× 1</text><text x=\"160\" y=\"116\">× √2</text><text x=\"265\" y=\"116\">× (−8)</text></g><text x=\"160\" y=\"142\" fill=\"#4a4a54\" font-size=\"13\">the numbers of x² + √2 x − 8 = 0</text><text x=\"160\" y=\"174\" fill=\"#1d1d22\" font-weight=\"700\" font-size=\"17\">added together = 0</text></svg>"
+  }
+ ],
+ "problems": [
+  {
+   "format": "integer",
+   "level": 1,
+   "stem": "Let $\\alpha,\\beta$ be the roots of $x^{2}-5x+3=0$ and $U_{n}=\\alpha^{n}+\\beta^{n}$. Find $\\frac{U_{8}+3U_{6}}{U_{7}}$.",
+   "answer": 5,
+   "solution": "Coefficients $1,-5,3$ hain, to $U_{8}-5U_{7}+3U_{6}=0$.\nIsliye $U_{8}+3U_{6}=5U_{7}$, aur ratio $=5$."
+  },
+  {
+   "format": "single",
+   "level": 2,
+   "stem": "For a quadratic with roots $\\alpha,\\beta$ and leading coefficient $1$, let $U_{n}=\\alpha^{n}+\\beta^{n}$. If $U_{1}=3$ and $U_{2}=7$, then $U_{5}$ is",
+   "options": [
+    {
+     "id": "A",
+     "text": "$123$"
+    },
+    {
+     "id": "B",
+     "text": "$141$"
+    },
+    {
+     "id": "C",
+     "text": "$261$"
+    },
+    {
+     "id": "D",
+     "text": "$129$"
+    }
+   ],
+   "answer": "A",
+   "solution": "Yahan equation chhupi hui hai, pehle use wapas banao. Sum of roots $=U_{1}=3$.\n$U_{2}=(\\alpha+\\beta)^{2}-2\\alpha\\beta$, to $7=9-2\\alpha\\beta$ aur $\\alpha\\beta=1$. Equation: $x^{2}-3x+1=0$.\nAb $U_{n+2}=3U_{n+1}-U_{n}$: $U_{3}=21-3=18$, $U_{4}=54-7=47$, $U_{5}=141-18=123$.\n$141$ tab aata hai jab last step mein $-U_{3}$ bhool jaao, aur $261$ tab jab $\\alpha\\beta$ ka sign ulta le lo."
+  },
+  {
+   "format": "assertion",
+   "level": 2,
+   "stem": "",
+   "assertion": "If $\\alpha>\\beta$ are the roots of $x^{2}-x-1=0$, then $a_{n}=\\frac{\\alpha^{n}-\\beta^{n}}{\\alpha-\\beta}$ is an integer for every natural number $n$.",
+   "reason": "$a_{n+2}=a_{n+1}+a_{n}$ for every natural number $n$, with $a_{1}=1$ and $a_{2}=1$.",
+   "answer": "both-explains",
+   "solution": "$\\alpha,\\beta$ mein $\\sqrt{5}$ baitha hai, phir bhi $a_{n}$ poora number kaise? Kyunki difference bhi wahi relation maanta hai: $a_{n+2}-a_{n+1}-a_{n}=0$.\n$a_{1}=1$ aur $a_{2}=\\alpha+\\beta=1$. Do integers ko jodte jaao to integer hi milega: $1,1,2,3,5,8,\\ldots$\nYahi to Fibonacci hai! Reason hi Assertion ka asli kaaran hai."
+  },
+  {
+   "format": "multiple",
+   "level": 3,
+   "stem": "Let $\\alpha,\\beta,\\gamma$ be the roots of $x^{3}-3x+1=0$ and $S_{n}=\\alpha^{n}+\\beta^{n}+\\gamma^{n}$. Which of the following are correct?",
+   "options": [
+    {
+     "id": "A",
+     "text": "$S_{n+3}=3S_{n+1}-S_{n}$ for all integers $n\\ge0$"
+    },
+    {
+     "id": "B",
+     "text": "$S_{4}=18$"
+    },
+    {
+     "id": "C",
+     "text": "$S_{5}=15$"
+    },
+    {
+     "id": "D",
+     "text": "$S_{6}=57$"
+    }
+   ],
+   "answer": [
+    "A",
+    "B",
+    "D"
+   ],
+   "solution": "$x^{3}=3x-1$ ko $x^{n}$ se guna karke teeno roots ke liye jodo: $S_{n+3}=3S_{n+1}-S_{n}$. $x^{2}$ wala term equation mein hai hi nahi, isliye $S_{n+2}$ gayab hai.\nShuruaat: $S_{0}=3$, $S_{1}=0$, $S_{2}=0^{2}-2(-3)=6$.\n$S_{3}=3(0)-3=-3$, $S_{4}=3(6)-0=18$, $S_{5}=3(-3)-6=-15$, $S_{6}=3(18)-(-3)=57$.\n$S_{5}$ negative hai: $15$ likhna sirf sign ki galti hai."
+  },
+  {
+   "format": "match",
+   "level": 3,
+   "stem": "In each case $\\alpha,\\beta$ are the roots of the given equation and $U_{n}=\\alpha^{n}+\\beta^{n}$. Match the asked value.",
+   "left": [
+    {
+     "id": "P",
+     "text": "$x^{2}+x+1=0$; $U_{100}$"
+    },
+    {
+     "id": "Q",
+     "text": "$x^{2}-x+1=0$; $U_{99}$"
+    },
+    {
+     "id": "R",
+     "text": "$x^{2}-2x+2=0$; $U_{8}$"
+    },
+    {
+     "id": "S",
+     "text": "$x^{2}-4x+1=0$; $U_{3}$"
+    }
+   ],
+   "right": [
+    {
+     "id": "1",
+     "text": "$-2$"
+    },
+    {
+     "id": "2",
+     "text": "$-1$"
+    },
+    {
+     "id": "3",
+     "text": "$32$"
+    },
+    {
+     "id": "4",
+     "text": "$52$"
+    },
+    {
+     "id": "5",
+     "text": "$2$"
+    }
+   ],
+   "answer": {
+    "P": [
+     "2"
+    ],
+    "Q": [
+     "1"
+    ],
+    "R": [
+     "3"
+    ],
+    "S": [
+     "4"
+    ]
+   },
+   "solution": "Bade $n$ par relation ko sau baar chalana nahi hai, pehle dekho ki roots ghoom kar wapas aate hain ya nahi.\nP: roots $\\omega,\\omega^{2}$ hain, har $3$ power par wapas. $100=99+1$, to $U_{100}=\\omega+\\omega^{2}=-1$.\nQ: roots $-\\omega,-\\omega^{2}$ hain. $U_{99}=(-1)^{99}(1+1)=-2$.\nR: roots $1\\pm i$ hain, $(1\\pm i)^{2}=\\pm2i$, to $(1\\pm i)^{8}=16$ aur $U_{8}=32$.\nS: chhota $n$, seedha relation: $U_{0}=2,\\ U_{1}=4,\\ U_{2}=14,\\ U_{3}=56-4=52$."
+  },
+  {
+   "format": "integer",
+   "level": 4,
+   "stem": "Let $\\alpha,\\beta$ be the roots of $4x^{2}-2x-1=0$ and $U_{n}=\\alpha^{n}+\\beta^{n}$. Find $\\sum_{n=1}^{\\infty}nU_{n}$.",
+   "answer": 22,
+   "solution": "Pehle poochho: kya yeh sum rukta bhi hai? Roots $\\frac{1\\pm\\sqrt{5}}{4}\\approx0.81,\\,-0.31$ hain, dono $1$ se chhote, to haan.\n$\\sum_{n=1}^{\\infty}nx^{n}=\\frac{x}{(1-x)^{2}}$. Ab $y=1-x$ rakho to yeh $\\frac{1-y}{y^{2}}=\\frac{1}{y^{2}}-\\frac{1}{y}$ ban jaata hai.\n$x=1-y$ equation mein daalo: $4(1-y)^{2}-2(1-y)-1=0$, yaani $4y^{2}-6y+1=0$.\n$\\frac{1}{y}$ ka sum $=\\frac{3/2}{1/4}=6$ aur product $=4$, to $\\frac{1}{y^{2}}$ ka sum $=36-8=28$.\nJawab $28-6=22$. Roots ko kabhi jodna-ghatana nahi pada, unki equation hi badal di."
+  }
+ ]
+}

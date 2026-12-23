@@ -83,7 +83,7 @@ Features need a paid, capable AI; content can keep coming after 10 Nov through t
 
 ## Still to build
 
-- [ ] Base cards from each solved question (To Remember). His rule (23 Dec): no padding. An easy question gets 2: one rich concept card (what it is, proof, how it extends, e.g. Newton's formula for higher degree) and one card with 1-2 practice problems. Never repeat a card that exists; link the question to it instead
+- [x] Cards from each solved question (To Remember), 23 Dec. His rules: they live in To Remember, never inside the solution; every PYQ gets its own "children" even if a similar card exists; problems of different kinds and levels like JEE Advanced; practice gives harder ones as he keeps getting them right; then the parent, then a real JA PYQ on the same idea
 
 - [ ] Try "Test from paper" on a real JA-style (Paper 1 / Paper 2) AITS PDF and its key when he sends one
 - [ ] Old JA matrix-match (several answers per row) keys can't be read yet — they show as doubts

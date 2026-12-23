@@ -15,8 +15,9 @@ export function needsCare(item: ReviewItem): boolean {
   return x.verified === 'unverified' || !!x.uncertain
 }
 
-/** His own mistake photos were checked when he added them; the demo pack is only a demo. */
-const SKIP_PACKS = ['user', 'demo']
+/** His own mistake photos were checked when he added them; the demo pack is only a demo;
+ * problems made from solved questions were checked by the solver's script. */
+const SKIP_PACKS = ['user', 'demo', 'family']
 
 /** Ids still waiting for his tick, from indexes only (no question is read). */
 async function waitingIds() {

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { fakeIssues, type FakeIssues } from '../../src/test/fakeIssues'
+import family from '../../src/test/family.json' with { type: 'json' }
 
 // "Ask Claude" against a stand-in for GitHub's issues; `gh.solve` plays the Claude chat.
 
@@ -103,4 +104,54 @@ test('ask Claude says what the token is missing', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Ask Claude' }).click()
   await expect(page.getByText(/Issues: Read and write/)).toBeVisible()
   await expect(page.getByRole('link', { name: 'Open Settings' })).toBeVisible()
+})
+
+test('cards from a solved question: To Remember, practice by level, then the parent and the JA one', async ({ page }, info) => {
+  const shot = async (name: string) => {
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${info.project.name}.png`, fullPage: true })
+  }
+  const gh = fakeIssues()
+  gh.files['tags.json'] = { v: 1, tags: { JM67: ['Q-one'], JA67: ['Q-two'] } }
+  await connect(page, gh)
+  await page.goto('#/pyq/jm/c/math.quadratic')
+  await page.getByRole('button', { name: 'Practise these 2' }).click()
+  await page.locator('.choice').first().click()
+  await page.getByRole('button', { name: 'Check', exact: true }).click()
+  await page.getByRole('button', { name: 'Ask Claude' }).click()
+  await expect.poll(() => gh.comments.length).toBe(2)
+  gh.solve(() => SOLUTION)
+  await expect(page.getByText('Claude is writing its cards')).toBeVisible({ timeout: 15_000 })
+  gh.cards(() => ({ ...family, ja: { qid: 'Q-two', tag: 'JA67-001' } }))
+  await expect(page.locator('.ask-solution')).not.toContainText('Newton\'s relation: powers of roots')
+  await page.getByRole('link', { name: /In To Remember: 1 card and 6 problems/ }).click({ timeout: 20_000 })
+
+  const fam = page.locator('.family')
+  await expect(fam.locator('.tag-pill')).toHaveText('JM67-001')
+  await expect(fam.getByText('Kyon?')).toHaveCount(0) // it asks first
+  await shot('family-ask')
+  await fam.getByRole('button', { name: /Open$/ }).first().click()
+  await expect(fam.getByText('Kyon?')).toBeVisible()
+  await expect.poll(() => fam.locator('.ccard-figure').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
+  await expect(page.locator('.katex-error')).toHaveCount(0)
+  await noSideScroll(page)
+  await shot('family-open')
+
+  // Practice → From To Remember starts with the easiest and says where it comes from.
+  await page.getByRole('tab', { name: /Practice/ }).or(page.getByRole('button', { name: /^Practice/ })).first().click()
+  await expect(page.getByRole('button', { name: /From To Remember/ })).toContainText('6 problems')
+  await page.getByRole('button', { name: /From To Remember/ }).click()
+  await expect(page.locator('.pcard')).toContainText('from JM67-001 · Lv 1 · Warm-up')
+  await page.locator('input').first().fill('5')
+  await page.getByRole('button', { name: 'Check', exact: true }).click()
+  await expect(page.locator('.feedback.good')).toBeVisible()
+  await shot('family-practice')
+  await noSideScroll(page)
+
+  // The parent, with the JA one behind it.
+  await page.goto('#/c/math.quadratic?tab=remember')
+  await expect(page.locator('.family-count')).toHaveText('1/6')
+  await page.getByRole('button', { name: 'Open JM67-001' }).click()
+  await expect(page.locator('.stem-text')).toContainText('Q-one')
+  await page.getByRole('button', { name: /Next|Skip/ }).first().click()
+  await expect(page.locator('.stem-text')).toContainText('Q-two')
 })

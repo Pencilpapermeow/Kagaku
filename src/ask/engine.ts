@@ -11,8 +11,9 @@ import { db } from '../db/db'
 import { getSettings } from '../db/settings'
 import type { Question } from '../content/schema'
 import { buildAsk, type AskExtras } from './build'
+import { parseFamily, saveFamily, wantsCards, type ParsedFamily } from './family'
 import { refreshTags } from './tags'
-import type { AskRow, ClaudeSolution, SolutionMethod } from './types'
+import type { AskRow, ClaudeSolution, FamilyRow, SolutionMethod } from './types'
 
 const API = 'https://api.github.com'
 const MIN = 60_000
@@ -22,6 +23,9 @@ const AWAKE = 8 * MIN
 export const LATE = 8 * MIN
 const POLL_WAITING = 6_000
 const POLL_LATE = 60_000
+/** Cards follow the solution; after this long the app stops looking until he comes back. */
+const CARDS_LATE = 20 * MIN
+const FIRST_DAY = '2026-12-20T00:00:00Z'
 
 class AskError extends Error {}
 
@@ -189,24 +193,33 @@ export function parseSolution(body: string, at: number): ClaudeSolution | undefi
 /** Reads every comment since the last look. Returns how many solutions arrived. */
 export async function poll(): Promise<number> {
   const cursor = await db.kv.get('ask-cursor')
-  const since = (cursor?.value as string | undefined) ?? new Date(Date.now() - 90 * 24 * 60 * MIN).toISOString()
+  const since = (cursor?.value as string | undefined) ?? FIRST_DAY
   let arrived = 0
   for (let page = 1; page <= 50; page++) {
     const list = await gh<Comment[]>('GET', `/issues/comments?sort=updated&direction=asc&per_page=100&page=${page}&since=${encodeURIComponent(since)}`)
     const found: ClaudeSolution[] = []
+    const families: [ParsedFamily, number][] = []
     for (const c of list) {
-      const s = parseSolution(c.body, Date.parse(c.created_at))
-      if (!s) continue
-      found.push(s)
+      const at = Date.parse(c.created_at)
+      const s = parseSolution(c.body, at)
+      const f = s ? undefined : parseFamily(c.body)
+      if (!s && !f) continue
+      if (s) found.push(s)
+      if (f) families.push([f, at])
       const n = Number(c.issue_url.split('/').pop())
-      heardFrom.set(n, Math.max(heardFrom.get(n) ?? 0, s.at))
+      heardFrom.set(n, Math.max(heardFrom.get(n) ?? 0, at))
     }
     if (found.length) {
       const known = await db.solutions.bulkGet(found.map((s) => s.id))
       arrived += known.filter((k) => !k).length
       await db.solutions.bulkPut(found)
-      await db.asks.where('id').anyOf(found.map((s) => s.id)).modify({ status: 'done', outbox: [], error: undefined })
+      await db.asks.where('id').anyOf(found.map((s) => s.id)).modify((a) => {
+        if (a.status !== 'done') a.cardsAt = Date.now()
+        Object.assign(a, { status: 'done', outbox: [], error: undefined })
+      })
+      for (const s of found) if (!(await wantsCards(s.qid))) await db.asks.update(s.id, { cardsAt: undefined })
     }
+    for (const [f, at] of families) await saveFamily(f, at)
     if (list.length) await db.kv.put({ key: 'ask-cursor', value: list[list.length - 1].updated_at, at: Date.now() })
     if (list.length < 100) break
   }
@@ -238,14 +251,15 @@ function schedule(ms: number) {
 }
 
 async function tick() {
+  const cardsComing = () => db.asks.filter((a) => !!a.cardsAt && Date.now() - a.cardsAt < CARDS_LATE).count()
   const waiting = await db.asks.where('status').equals('waiting').toArray()
-  if (!waiting.length || document.hidden) return
+  if (document.hidden || !(waiting.length || (await cardsComing()))) return
   let next = POLL_WAITING
   try {
     await poll()
     setError()
     const left = await db.asks.where('status').equals('waiting').toArray()
-    if (!left.length) return
+    if (!left.length) return (await cardsComing()) ? schedule(POLL_WAITING * 2) : undefined
     // A chat that never came (or stopped half-way) is called once more by itself, then he decides.
     const newest = Math.max(...left.map((a) => a.rangAt ?? a.at), ...heardFrom.values())
     if (Date.now() - newest > LATE) {
@@ -291,10 +305,14 @@ export function startAsk(): () => void {
 
 // ---------------------------------------------------------------------------- for the screens
 
-export function useAsk(qid: string | undefined): { ask?: AskRow; solution?: ClaudeSolution } | undefined {
+export function useAsk(qid: string | undefined): { ask?: AskRow; solution?: ClaudeSolution; family?: FamilyRow } | undefined {
   return useLiveQuery(async () => {
     if (!qid) return {}
-    const [asks, sols] = await Promise.all([db.asks.where('qid').equals(qid).sortBy('at'), db.solutions.where('qid').equals(qid).sortBy('at')])
-    return { ask: asks.at(-1), solution: sols.at(-1) }
+    const [asks, sols, families] = await Promise.all([
+      db.asks.where('qid').equals(qid).sortBy('at'),
+      db.solutions.where('qid').equals(qid).sortBy('at'),
+      db.families.where('qid').equals(qid).sortBy('at'),
+    ])
+    return { ask: asks.at(-1), solution: sols.at(-1), family: families.at(-1) }
   }, [qid])
 }

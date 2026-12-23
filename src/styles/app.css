@@ -1708,6 +1708,168 @@ button.card {
 .ask-note {
   margin: 8px 0;
 }
+.ask-cards {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+a.ask-cards {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: inherit;
+  font-size: 0.92rem;
+  text-decoration: none;
+}
+.ask-cards svg {
+  flex: none;
+  color: var(--accent);
+}
+
+/* cards made from solved questions */
+.families {
+  margin-bottom: 20px;
+}
+.family {
+  padding: 0;
+  margin-bottom: 10px;
+  scroll-margin-top: 120px;
+}
+.family-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.family-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.family-count {
+  flex: none;
+  font-weight: 700;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.family-count.ready {
+  color: var(--good);
+}
+.family-chev {
+  flex: none;
+  color: var(--text-3);
+  transition: transform 0.15s;
+}
+.family-chev.open {
+  transform: rotate(180deg);
+}
+.family-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding: 4px 14px 16px;
+}
+.ccard {
+  max-width: 72ch;
+  overflow-wrap: anywhere;
+}
+.ccard + .ccard,
+.family-problems {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.ccard h4,
+.family-problems h4 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+.ccard-ask {
+  margin-bottom: 10px;
+}
+.ccard-say {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.ccard-figure {
+  display: block;
+  width: 100%;
+  max-width: 440px;
+  margin: 12px auto;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
+.ccard-part {
+  margin-top: 12px;
+}
+.ccard-part > b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+  font-size: 0.88rem;
+  color: var(--text-2);
+}
+.ccard-part .rich {
+  line-height: 1.65;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.ccard-why .rich {
+  color: var(--ink-purple);
+}
+.ccard-why > b {
+  color: var(--ink-purple);
+}
+.ccard-trap {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+}
+.ccard-trap > b {
+  color: var(--warn);
+}
+.family-problems ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.family-problems li {
+  display: flex;
+  gap: 10px;
+  padding: 6px 0;
+}
+.family-problems li svg {
+  flex: none;
+  margin-top: 4px;
+  color: var(--text-3);
+}
+.family-problems li svg.ok {
+  color: var(--good);
+}
+.family-lv {
+  flex: none;
+  margin-left: auto;
+}
+.family-problems li .rich {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
 
 /* ============ tests ============ */
 .test-hero {

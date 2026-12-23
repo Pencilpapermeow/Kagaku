@@ -14,7 +14,7 @@ export interface FakeComment {
   at: string
 }
 
-type Ask = { id: string; qid: string; tag?: string; format: string }
+type Ask = { id: string; qid: string; tag?: string; format: string; ch?: string; cards?: false }
 export interface FakeIssues {
   issues: FakeIssue[]
   comments: FakeComment[]
@@ -22,6 +22,8 @@ export interface FakeIssues {
   denied: boolean
   files: Record<string, unknown>
   solve(make: (ask: Ask) => Record<string, unknown>): void
+  /** The chat's second step: cards for every answered question. */
+  cards(make: (ask: Ask) => Record<string, unknown>): void
   fetch: typeof fetch
 }
 
@@ -41,6 +43,14 @@ export function fakeIssues(repo = 'Pencilpapermeow/kagaku-content'): FakeIssues 
         const ask = JSON.parse(m[1])
         if (done.has(ask.id)) continue
         f.comments.push({ issue: c.issue, at: stamp(), body: '<!-- kagaku-solution -->\n```json\n' + JSON.stringify({ v: 1, id: ask.id, qid: ask.qid, tag: ask.tag, ...make(ask) }) + '\n```\n\n---\n_footer_' })
+      }
+    },
+    cards(make) {
+      for (const c of [...f.comments]) {
+        const m = c.body.match(/<!-- kagaku-ask (\{.*?\}) -->/)
+        const ask: Ask | undefined = m ? JSON.parse(m[1]) : undefined
+        if (!ask || ask.cards === false || f.comments.some((x) => x.body.includes('kagaku-cards') && x.body.includes(`"${ask.id}"`))) continue
+        f.comments.push({ issue: c.issue, at: stamp(), body: '<!-- kagaku-cards -->\n```json\n' + JSON.stringify({ v: 1, id: ask.id, qid: ask.qid, tag: ask.tag, ch: ask.ch, ...make(ask) }) + '\n```\n\n---\n_footer_' })
       }
     },
     fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {

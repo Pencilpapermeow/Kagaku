@@ -16,6 +16,8 @@ import { SUBJECT_COLOR } from './Home'
 import { GaltiList } from './Notebooks'
 import { chapterInk, createInkNote } from '../ink/store'
 import { InkCard } from '../ink/InkCard'
+import { Families, useFamilies } from '../ask/Family'
+import { FAMILY_PACK } from '../ask/family'
 import { BANK_IDS, BANKS, bankOf, type BankId } from '../engine/pyq'
 
 type Tab = 'remember' | 'practice' | 'galti' | 'notes'
@@ -43,7 +45,7 @@ export function ChapterPage() {
           { id: 'notes', label: 'Notes', badge: notesCount },
         ]}
       />
-      {tab === 'remember' && <RememberTab chapter={cid} />}
+      {tab === 'remember' && <RememberTab chapter={cid} family={params.get('f') ?? undefined} />}
       {tab === 'practice' && <PracticeTab chapter={cid} />}
       {tab === 'galti' && <GaltiList chapter={cid} />}
       {tab === 'notes' && <NotesTab chapter={cid} />}
@@ -51,7 +53,8 @@ export function ChapterPage() {
   )
 }
 
-function RememberTab({ chapter }: { chapter: string }) {
+function RememberTab({ chapter, family }: { chapter: string; family?: string }) {
+  const families = useFamilies(chapter)
   const items = useLive(`remember:${chapter}`, () => db.remember.where('chapter').equals(chapter).toArray(), { heavy: true })
   const [hide, setHide] = useState(false)
   const groups = useMemo(() => {
@@ -59,20 +62,23 @@ function RememberTab({ chapter }: { chapter: string }) {
     for (const r of items ?? []) m.set(r.topic ?? '', [...(m.get(r.topic ?? '') ?? []), r])
     return [...m.entries()]
   }, [items])
-  if (!items) return null
-  if (!items.length)
+  if (!items || !families) return null
+  if (!items.length && !families.rows.length)
     return (
       <Empty icon={<BookOpen />} title="Nothing to remember here yet">
-        Formulas, definitions, tables and trends for this chapter will appear here once a pack adds them.
+        Solve a question and tap "Ask Claude": its cards and practice problems will appear here.
       </Empty>
     )
   return (
     <div className="remember">
-      <div className="remember-bar">
-        <Button variant={hide ? 'primary' : 'soft'} icon={hide ? <EyeOff size={18} /> : <Eye size={18} />} onClick={() => setHide(!hide)}>
-          {hide ? 'Self-test on: tap to reveal' : 'Self-test mode'}
-        </Button>
-      </div>
+      {families.rows.length > 0 && <Families data={families} open={family} />}
+      {items.length > 0 && (
+        <div className="remember-bar">
+          <Button variant={hide ? 'primary' : 'soft'} icon={hide ? <EyeOff size={18} /> : <Eye size={18} />} onClick={() => setHide(!hide)}>
+            {hide ? 'Self-test on: tap to reveal' : 'Self-test mode'}
+          </Button>
+        </div>
+      )}
       {groups.map(([topic, list]) => (
         <section key={topic}>
           {topic && <h3 className="topic-title">{topic}</h3>}
@@ -197,6 +203,7 @@ function PracticeTab({ chapter }: { chapter: string }) {
       db.remember.where('chapter').equals(chapter).toArray(),
       db.galti.where('chapter').equals(chapter).filter((g) => g.status === 'active').count(),
     ])
+    const children = qs.filter((q) => q.packId === FAMILY_PACK).length
     const facts = rem.reduce((n, r) => n + factsOf(r).length, 0)
     // One sample question per fact (random level 1–4), just to know which formats come up.
     const gen = rem.flatMap((r) => generateFrom(r, makeRng(1), 1, 4))
@@ -207,7 +214,7 @@ function PracticeTab({ chapter }: { chapter: string }) {
       const b = bankOf(q.source)
       if (b) pyq[b]++
     }
-    return { questions: qs.length, pyq, generated: facts, galti, formats: [...formats.entries()] }
+    return { questions: qs.length - children, pyq, facts, children, generated: facts + children, galti, formats: [...formats.entries()] }
   })
   const settings = useSettings()
   const level = clampLevel(settings.practiceLevels?.[levelKey([chapter])] ?? 1)
@@ -228,7 +235,7 @@ function PracticeTab({ chapter }: { chapter: string }) {
         <div>
           <b>Mixed practice</b>
           <p className="muted small">
-            {data.questions} questions + {data.generated} facts from To Remember
+            {data.questions} questions + {data.generated} from To Remember
           </p>
         </div>
       </button>
@@ -249,7 +256,7 @@ function PracticeTab({ chapter }: { chapter: string }) {
           <Sparkles size={20} />
           <b>From To Remember</b>
           <span className="muted small">
-            {data.generated} facts · Lv {level} {LEVEL_NAME[level]}
+            {[data.children && `${data.children} ${data.children === 1 ? 'problem' : 'problems'}`, data.facts && `${data.facts} facts · Lv ${level} ${LEVEL_NAME[level]}`].filter(Boolean).join(' · ') || '0'}
           </span>
         </button>
         <button type="button" className="card action" onClick={() => go('mistakes')} disabled={!data.galti}>

@@ -33,6 +33,36 @@ export interface AskPicture {
   data: string
 }
 
+/** A concept card made from a solved question: it asks first, the rest opens on a tap. */
+export interface FamilyCard {
+  title: string
+  ask: string
+  say: string
+  /** The story of why it is true, in Roman Hindi. */
+  why: string
+  more?: string
+  limits?: string
+  trap?: string
+  /** An SVG drawing (source text). */
+  figure?: string
+}
+
+/** Everything made from one solved question (the parent): its cards and problems. */
+export interface FamilyRow {
+  /** The ask this came from. */
+  id: string
+  /** The parent question. */
+  qid: string
+  tag?: string
+  chapter: string
+  at: number
+  cards: FamilyCard[]
+  /** Ids of its problems, easiest first; the problems themselves (tag "lv:1" to "lv:4") are in db.questions. */
+  problems: string[]
+  /** The JEE Advanced PYQ on the same idea, for after the parent. */
+  ja?: { qid: string; tag: string }
+}
+
 /** One question on its way (or answered). Kept on this device until the answer arrives. */
 export interface AskRow {
   id: string
@@ -46,4 +76,6 @@ export interface AskRow {
   rings: number
   rangAt?: number
   error?: string
+  /** Since when its cards are expected; cleared when they arrive. */
+  cardsAt?: number
 }

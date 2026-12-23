@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BellRing, Lightbulb, PenLine, Sparkles, Timer, TriangleAlert, X } from 'lucide-react'
+import { BellRing, BookOpen, Lightbulb, PenLine, Sparkles, Timer, TriangleAlert, X } from 'lucide-react'
 import type { Question } from '../content/schema'
 import { answerInWords, type Response } from '../engine/marking'
 import { Rich } from '../ui/content'
@@ -10,7 +10,7 @@ import { Button, cx, toast } from '../ui/kit'
 import { withShownLetters } from './build'
 import { askClaude, cancelAsk, LATE, ringAgain, useAsk, useAskError } from './engine'
 import { useTag } from './tags'
-import type { ClaudeSolution } from './types'
+import type { AskRow, ClaudeSolution, FamilyRow } from './types'
 
 export function TagPill({ qid }: { qid: string }) {
   const tag = useTag(qid)
@@ -89,6 +89,7 @@ export function AskCard({ q, response, timeMs }: { q: Question; response?: Respo
   return (
     <>
       {state.solution && <SolutionView s={state.solution} q={q} />}
+      <CardsLine ask={ask} family={state.family} />
       <section className={cx('ask', state.solution && 'ask-more')}>
         {(writing || !state.solution) && (
           <textarea
@@ -119,6 +120,25 @@ export function AskCard({ q, response, timeMs }: { q: Question; response?: Respo
         </div>
       </section>
     </>
+  )
+}
+
+/** Under the solution: its cards are being written, or are in To Remember. */
+function CardsLine({ ask, family }: { ask?: AskRow; family?: FamilyRow }) {
+  if (family)
+    return (
+      <Link className="ask-cards" to={`/c/${family.chapter}?tab=remember&f=${encodeURIComponent(family.qid)}`}>
+        <BookOpen size={17} />
+        <span>
+          <b>In To Remember:</b> {family.cards.length} {family.cards.length === 1 ? 'card' : 'cards'} and {family.problems.length} {family.problems.length === 1 ? 'problem' : 'problems'} from this question
+        </span>
+      </Link>
+    )
+  if (!ask?.cardsAt || Date.now() - ask.cardsAt > 20 * 60_000) return null
+  return (
+    <p className="ask-cards muted small">
+      <Sparkles size={15} className="ask-spin" /> Claude is writing its cards for To Remember. You can go on.
+    </p>
   )
 }
 
