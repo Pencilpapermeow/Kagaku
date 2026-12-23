@@ -216,8 +216,8 @@ function SyncCard() {
         <RefreshCw size={18} /> Sync between devices
       </h2>
       <p className="muted small">
-        Handwritten points, typed notes, papers from "Test from paper" (with their pictures) and packs you added by paste or file go to your private repo and appear
-        on your other devices. Practice, Galti and test results still stay on each device.
+        Your answers, Galti, bookmarks and submitted tests, handwritten points, typed notes, papers from "Test from paper" (with their pictures) and packs you added
+        go to your private repo and appear on your other devices. Work from both devices is joined, never replaced. Turn this on on each device.
       </p>
       <label className="check-row">
         <input
@@ -237,6 +237,7 @@ function SyncCard() {
       <p className="muted small" data-testid="sync-status">
         {st.running ? 'Syncing…' : last ? `Last synced ${ago(last)}` : 'Not synced yet'}
         {r && !st.running && r.pulled + r.pushed > 0 ? ` · ${r.pulled} arrived, ${r.pushed} sent` : ''}
+        {r?.answers && !st.running ? ` · ${r.answers} answers joined` : ''}
         {r?.copies ? ` · ${r.copies} card(s) changed on both devices were kept twice` : ''}
       </p>
       {st.error && <p className="warn-text small">{st.error}</p>}

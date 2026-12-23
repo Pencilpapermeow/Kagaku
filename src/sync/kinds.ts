@@ -10,6 +10,7 @@ import { isEmptyInk } from '../ink/store'
 import { deletePaper } from '../paper/store'
 import { paperMediaTag, type UserPaperRow } from '../paper/types'
 import type { FileChange, RemoteStore, RemoteTree } from './github'
+import { PROGRESS_KINDS } from './progress'
 
 export interface LocalItem {
   fp: string
@@ -22,6 +23,13 @@ export interface ApplyContext {
   store: RemoteStore
 }
 
+export interface Applied {
+  /** Fingerprint of the repo's version. */
+  agreed: string
+  /** Answers that were new here. */
+  answers: number
+}
+
 export type Resolution = 'same' | 'pull' | 'push' | 'both'
 
 export interface Kind {
@@ -32,12 +40,17 @@ export interface Kind {
   fingerprint(id: string): Promise<string | undefined>
   /** Files to send; the main file comes first. */
   files(id: string, remote: RemoteTree): Promise<FileChange[]>
-  apply(id: string, main: Uint8Array, ctx: ApplyContext): Promise<void>
+  /** Merging kinds say what both sides now agree on (the repo's text); a different result here is sent next. */
+  apply(id: string, main: Uint8Array, ctx: ApplyContext): Promise<void | Applied>
   remove(id: string): Promise<void>
   /** Both sides changed (or both new): compare with the repo's version. */
   resolve(id: string, main: Uint8Array): Promise<Resolution>
   /** For 'both': keep this device's version as a separate item, so nothing is lost. */
   keepLocalCopy?(id: string): Promise<void>
+  /** Both sides hold this text now (kept for row-by-row merges). */
+  agreed?(id: string, text: string): Promise<void>
+  /** Never deleted by a sync, on either side. */
+  keepAlways?: boolean
   /** Other files that belong to the item (deleted with it). */
   extraPaths?(id: string, remote: RemoteTree): string[]
 }
@@ -267,7 +280,8 @@ const packs: Kind = {
   },
 }
 
-export const KINDS: Kind[] = [ink, notes, papers, packs]
+// Progress last: its questions (papers, packs) are then already here.
+export const KINDS: Kind[] = [ink, notes, papers, packs, ...PROGRESS_KINDS]
 
 /** Ids of a kind's items in the repo (its main files). */
 export function remoteIds(kind: Kind, remote: RemoteTree): string[] {

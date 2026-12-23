@@ -139,7 +139,7 @@ For photo-type paper questions, options can't be shuffled. Shuffle the question 
 **Smaller technical notes:**
 - Make the Gemini model name a setting, because Google retires model names.
 - Show a weekly backup reminder: clearing browser data wipes local progress. Content can be restored from the private repo; progress can't.
-- **Undecided:** Google Drive **auto-sync** of progress through a small Google Apps Script "bridge" in his Drive. It would also keep phone and iPad progress in step. For now he backs up manually.
+- **Done (24 Dec 2026):** progress is the same on phone and iPad through device sync (Settings → "Sync between devices", on both devices). He asked for no "Galti mat karo", Traps list or "Dobara try": he goes back to wrong questions himself.
 - Optional idea he hasn't confirmed: export to Anki as an extra safety net.
 
 **No typing formulas:**

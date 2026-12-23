@@ -20,13 +20,17 @@ export interface SyncReport {
   removedThere: number
   /** Kept both versions (changed on both devices). */
   copies: number
+  /** Answers from the other device that were new here. */
+  answers: number
   errors: string[]
   commit: string | null
 }
 
+const textOf = (d: Uint8Array | string) => (typeof d === 'string' ? d : new TextDecoder().decode(d))
+
 /** One full sync against a remote store. Exported for tests (they pass a fake GitHub). */
 export async function runSync(store: RemoteStore): Promise<SyncReport> {
-  const total: SyncReport = { pulled: 0, pushed: 0, removedHere: 0, removedThere: 0, copies: 0, errors: [], commit: null }
+  const total: SyncReport = { pulled: 0, pushed: 0, removedHere: 0, removedThere: 0, copies: 0, answers: 0, errors: [], commit: null }
   // A conflict (other device pushed meanwhile) or a "keep both" copy needs one more round.
   for (let round = 0; round < 4; round++) {
     let r: SyncReport & { again: boolean }
@@ -41,6 +45,7 @@ export async function runSync(store: RemoteStore): Promise<SyncReport> {
     total.removedHere += r.removedHere
     total.removedThere += r.removedThere
     total.copies += r.copies
+    total.answers += r.answers
     total.errors.push(...r.errors)
     total.commit = r.commit
     if (!r.again) break
@@ -51,9 +56,9 @@ export async function runSync(store: RemoteStore): Promise<SyncReport> {
 async function syncOnce(store: RemoteStore): Promise<SyncReport & { again: boolean }> {
   const remote = await store.read()
   const base = new Map((await db.syncBase.toArray()).map((b) => [b.key, b]))
-  const r: SyncReport & { again: boolean } = { pulled: 0, pushed: 0, removedHere: 0, removedThere: 0, copies: 0, errors: [], commit: remote.commit, again: false }
+  const r: SyncReport & { again: boolean } = { pulled: 0, pushed: 0, removedHere: 0, removedThere: 0, copies: 0, answers: 0, errors: [], commit: remote.commit, again: false }
   const changes: FileChange[] = []
-  const pushed: { key: string; local: string; data: Uint8Array | string }[] = []
+  const pushed: { key: string; local: string; data: Uint8Array | string; agreed?: () => Promise<void> }[] = []
   const removed: string[] = []
 
   for (const kind of KINDS) {
@@ -67,6 +72,7 @@ async function syncOnce(store: RemoteStore): Promise<SyncReport & { again: boole
       const path = `${kind.dir}/${id}${kind.ext}`
       const R = remote.files.get(path)
       let action: Action = plan(base.get(key), L?.fp, R)
+      if (kind.keepAlways) action = action === 'delete-remote' ? 'pull' : action === 'delete-local' ? 'push' : action
       let bytes: Uint8Array | undefined
       try {
         if (action === 'resolve') {
@@ -85,23 +91,34 @@ async function syncOnce(store: RemoteStore): Promise<SyncReport & { again: boole
         }
         switch (action) {
           case 'push': {
+            // Emptied on the other device, changed here: take its removals first, keep only what is new here.
+            if (!R && base.has(key) && kind.agreed) await kind.remove(id)
             const files = await kind.files(id, remote)
-            if (!files.length) break
+            if (!files.length) {
+              if (!R) await db.syncBase.delete(key)
+              break
+            }
             const main = files[0].data!
             if ((await gitBlobSha(main)) === R) {
               // Same content already there (sent before, base lost): just agree.
+              await kind.agreed?.(id, textOf(main))
               await db.syncBase.put({ key, local: L!.fp, remote: R })
               break
             }
             changes.push(...files)
-            pushed.push({ key, local: L!.fp, data: main })
+            pushed.push({ key, local: L!.fp, data: main, agreed: kind.agreed && (() => kind.agreed!(id, textOf(main))) })
             break
           }
           case 'pull': {
             bytes ??= await store.get(R!)
-            await kind.apply(id, bytes, { remote, store })
+            const applied = await kind.apply(id, bytes, { remote, store })
             const fp = await kind.fingerprint(id)
-            if (fp) await db.syncBase.put({ key, local: fp, remote: R! })
+            await kind.agreed?.(id, textOf(bytes))
+            // A merge that kept something of this device: agree on the repo's version, then send ours.
+            if (applied && applied.agreed !== fp) r.again = true
+            const now = applied?.agreed ?? fp
+            if (now) await db.syncBase.put({ key, local: now, remote: R! })
+            r.answers += applied?.answers ?? 0
             r.pulled++
             break
           }
@@ -127,7 +144,10 @@ async function syncOnce(store: RemoteStore): Promise<SyncReport & { again: boole
 
   if (changes.length) {
     r.commit = await store.commit(remote, changes, `Kagaku sync: ${pushed.length} sent, ${removed.length} deleted (${new Date().toISOString()})`)
-    for (const p of pushed) await db.syncBase.put({ key: p.key, local: p.local, remote: await gitBlobSha(p.data) })
+    for (const p of pushed) {
+      await p.agreed?.()
+      await db.syncBase.put({ key: p.key, local: p.local, remote: await gitBlobSha(p.data) })
+    }
     await db.syncBase.bulkDelete(removed)
     r.pushed = pushed.length
     r.removedThere = removed.length
@@ -167,15 +187,19 @@ export function syncNow(opts: { quiet?: boolean; store?: RemoteStore } = {}): Pr
 }
 
 function notify(r: SyncReport) {
-  const parts = [r.pulled && `${r.pulled} new or changed`, r.removedHere && `${r.removedHere} removed`].filter(Boolean)
+  const parts = [r.answers ? `${r.answers} answer${r.answers === 1 ? '' : 's'}` : r.pulled && `${r.pulled} new or changed`, r.removedHere && `${r.removedHere} removed`].filter(Boolean)
   window.dispatchEvent(new CustomEvent('kagaku:toast', { detail: `From your other device: ${parts.join(', ')}` }))
 }
 
 const WATCHED = /\/(ink|notes|userPapers|packSources)\//
+/** Changes after every single answer: sent together, and when he leaves the app. */
+const PROGRESS = /\/(attempts|galti|bookmarks|qmeta|tests)\//
+const PROGRESS_EVERY = 120_000
 
 /** Syncs on start, when the app comes back to the screen, when back online, and a few seconds after a change. */
 export function startAutoSync(): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined
+  let progressTimer: ReturnType<typeof setTimeout> | undefined
   let lastRun = 0
   const run = async (minGapMs: number) => {
     const s = await getSettings()
@@ -190,18 +214,30 @@ export function startAutoSync(): () => void {
   }
   void lastSyncAt().then((t) => t && !getStatus().lastAt && setStatus({ lastAt: t }))
   soon(1500)
-  const onVis = () => document.visibilityState === 'visible' && void run(30_000)
+  const onVis = () => {
+    if (document.visibilityState === 'visible') return void run(30_000)
+    // Leaving with answers not sent yet: send them now, so the other device has them.
+    if (progressTimer) sendProgress()
+  }
+  const sendProgress = () => {
+    clearTimeout(progressTimer)
+    progressTimer = undefined
+    void run(0)
+  }
   const onOnline = () => soon(1000)
   const onMutated = (parts: Record<string, unknown>) => {
     // Writes made by a sync itself also land here; the follow-up sync then finds nothing to do.
     if (Date.now() < quietUntil) return
-    if (Object.keys(parts).some((k) => WATCHED.test(k))) soon(8000)
+    const keys = Object.keys(parts)
+    if (keys.some((k) => WATCHED.test(k))) soon(8000)
+    if (keys.some((k) => PROGRESS.test(k))) progressTimer ??= setTimeout(sendProgress, PROGRESS_EVERY)
   }
   document.addEventListener('visibilitychange', onVis)
   window.addEventListener('online', onOnline)
   Dexie.on('storagemutated', onMutated)
   return () => {
     clearTimeout(timer)
+    clearTimeout(progressTimer)
     document.removeEventListener('visibilitychange', onVis)
     window.removeEventListener('online', onOnline)
     Dexie.on('storagemutated').unsubscribe(onMutated)
