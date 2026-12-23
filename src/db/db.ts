@@ -8,6 +8,7 @@ import type { Passage, Paper, Question, Remember, MarkingScheme } from '../conte
 import type { Chapter } from '../content/syllabus'
 import type { PaperFileRow, UserPaperRow } from '../paper/types'
 import type { InkNoteRow } from '../ink/types'
+import type { AskRow, ClaudeSolution } from '../ask/types'
 
 export type Stored<T> = T & { packId: string }
 
@@ -173,6 +174,13 @@ export interface SettingRow {
   value: unknown
 }
 
+/** Small things fetched from the repo (question tags, how far the answers were read). */
+export interface KvRow {
+  key: string
+  value: unknown
+  at: number
+}
+
 export class KagakuDB extends Dexie {
   questions!: EntityTable<QuestionRow, 'id'>
   remember!: EntityTable<RememberRow, 'id'>
@@ -194,6 +202,9 @@ export class KagakuDB extends Dexie {
   ink!: EntityTable<InkNoteRow, 'id'>
   syncBase!: EntityTable<SyncBaseRow, 'key'>
   packSources!: EntityTable<PackSourceRow, 'id'>
+  asks!: EntityTable<AskRow, 'id'>
+  solutions!: EntityTable<ClaudeSolution, 'id'>
+  kv!: EntityTable<KvRow, 'key'>
 
   constructor(name = 'kagaku') {
     super(name)
@@ -246,6 +257,12 @@ export class KagakuDB extends Dexie {
     this.version(5).stores({
       questions: 'id, chapter, packId, format, passage, verified, uncertain, [source.exam+source.year+chapter]',
       remember: 'id, chapter, packId, kind, verified, uncertain',
+    })
+    // v6: "Ask Claude". Solutions come from the private repo, so they aren't in backups.
+    this.version(6).stores({
+      asks: 'id, qid, status',
+      solutions: 'id, qid, at',
+      kv: 'key',
     })
   }
 }

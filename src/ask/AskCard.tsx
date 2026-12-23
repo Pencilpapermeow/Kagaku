@@ -1,0 +1,231 @@
+// The "Ask Claude" button under an answered question, and the solution when it arrives.
+
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { BellRing, Lightbulb, PenLine, Sparkles, Timer, TriangleAlert, X } from 'lucide-react'
+import type { Question } from '../content/schema'
+import { answerInWords, type Response } from '../engine/marking'
+import { Rich } from '../ui/content'
+import { Button, cx, toast } from '../ui/kit'
+import { withShownLetters } from './build'
+import { askClaude, cancelAsk, LATE, ringAgain, useAsk, useAskError } from './engine'
+import { useTag } from './tags'
+import type { ClaudeSolution } from './types'
+
+export function TagPill({ qid }: { qid: string }) {
+  const tag = useTag(qid)
+  return tag ? <span className="pill tag-pill">{tag}</span> : null
+}
+
+function minutes(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`
+}
+
+export function AskCard({ q, response, timeMs }: { q: Question; response?: Response; timeMs?: number }) {
+  const state = useAsk(q.id)
+  const pollError = useAskError()
+  const [note, setNote] = useState('')
+  const [writing, setWriting] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const ask = state?.ask
+  const pending = ask && ask.status !== 'done'
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    if (!pending) return
+    setNow(Date.now())
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [pending])
+
+  if (!state) return null
+  const send = async () => {
+    setBusy(true)
+    try {
+      await askClaude(q, { response, timeMs, note })
+      setWriting(false)
+      setNote('')
+    } catch (e) {
+      toast((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (pending) {
+    const since = now - (ask.sentAt ?? ask.at)
+    const late = ask.status === 'waiting' && now - (ask.rangAt ?? ask.at) > LATE
+    const problem = ask.error ?? pollError
+    return (
+      <section className="ask ask-wait" aria-live="polite">
+        <div className="ask-head">
+          <Sparkles size={17} className="ask-spin" />
+          <b>{ask.status === 'sending' ? 'Sending to Claude…' : 'Claude is solving…'}</b>
+          <span className="muted small">{minutes(since)}</span>
+        </div>
+        {problem ? (
+          <p className="warn-text small">
+            {problem} {/token/i.test(problem) && <Link to="/settings">Open Settings</Link>}
+          </p>
+        ) : late ? (
+          <p className="muted small">Longer than usual. Claude may be at your usage limit; the question stays in line and nothing is lost.</p>
+        ) : (
+          <p className="muted small">You can go on to the next question. The solution will be waiting here.</p>
+        )}
+        {(late || problem) && (
+          <div className="row gap wrap">
+            <Button size="sm" icon={<BellRing size={15} />} onClick={() => ringAgain().then(() => toast('Called Claude again'), (e: Error) => toast(e.message))}>
+              Call Claude again
+            </Button>
+            <Button size="sm" variant="ghost" icon={<X size={15} />} onClick={() => cancelAsk(q.id)}>
+              Cancel
+            </Button>
+          </div>
+        )}
+      </section>
+    )
+  }
+
+  return (
+    <>
+      {state.solution && <SolutionView s={state.solution} q={q} />}
+      <section className={cx('ask', state.solution && 'ask-more')}>
+        {writing && (
+          <textarea
+            autoFocus
+            rows={3}
+            value={note}
+            maxLength={2000}
+            aria-label="Your method or doubt"
+            placeholder="Your method in short, or your exact doubt. Claude compares its steps with yours."
+            onChange={(e) => setNote(e.target.value)}
+          />
+        )}
+        <div className="row gap wrap">
+          {state.solution && !writing ? (
+            <button type="button" className="link-btn" onClick={() => setWriting(true)}>
+              <PenLine size={15} /> Ask again about this question
+            </button>
+          ) : (
+            <>
+              <Button variant="primary" icon={<Sparkles size={17} />} disabled={busy || (!!state.solution && !note.trim())} onClick={send}>
+                Ask Claude
+              </Button>
+              {!writing && (
+                <button type="button" className="link-btn" onClick={() => setWriting(true)}>
+                  <PenLine size={15} /> Add my method
+                </button>
+              )}
+              {writing && (
+                <Button variant="ghost" onClick={() => setWriting(false)}>
+                  Close
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+      </section>
+    </>
+  )
+}
+
+export function SolutionView({ s, q }: { s: ClaudeSolution; q: Question }) {
+  const t = (x: string) => withShownLetters(x, q)
+  let answer = ''
+  try {
+    answer = answerInWords({ ...q, answer: s.answer } as Question)
+  } catch {
+    answer = String(s.answer)
+  }
+  return (
+    <section className="ask-solution" aria-label="Claude's solution">
+      <div className="ask-head">
+        <Sparkles size={17} />
+        <b>Claude</b>
+        {s.tag && <span className="pill tag-pill">{s.tag}</span>}
+      </div>
+      {s.agrees === false && (
+        <div className="ask-differs">
+          <TriangleAlert size={16} />
+          <span>
+            Claude gets a different answer from the printed key: <Rich as="span" text={answer} />. Check it once with Verify.
+          </span>
+        </div>
+      )}
+      {s.uses.length > 0 && (
+        <ul className="ask-uses">
+          {s.uses.map((u, i) => (
+            <li key={i}>
+              <Rich as="span" text={t(u)} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {s.methods.map((m, i) => (
+        <div className="ask-method" key={i}>
+          <h4>
+            {s.methods.length > 1 && <span className="ask-n">{i + 1}</span>}
+            <Rich as="span" text={t(m.name)} />
+            {m.time && (
+              <span className="muted small ask-time">
+                <Timer size={13} /> {m.time}
+              </span>
+            )}
+          </h4>
+          {m.new && (
+            <p className="ask-new">
+              <Lightbulb size={15} /> <Rich as="span" text={t(m.new)} />
+            </p>
+          )}
+          <ol>
+            {m.steps.map((x, k) => (
+              <li key={k}>
+                <Rich as="span" text={t(x)} />
+              </li>
+            ))}
+          </ol>
+          {m.limits && (
+            <p className="muted small">
+              <b>Limit:</b> <Rich as="span" text={t(m.limits)} />
+            </p>
+          )}
+        </div>
+      ))}
+      {s.saved && (
+        <p className="ask-saved small">
+          <b>Time saved:</b> <Rich as="span" text={t(s.saved)} />
+        </p>
+      )}
+      {s.note && (
+        <p className="ask-note small">
+          <b>For you:</b> <Rich as="span" text={t(s.note)} />
+        </p>
+      )}
+    </section>
+  )
+}
+
+/** After a set or a test: send all the wrong ones together (one chat answers them in turn). */
+export function AskAll({ items, label }: { items: { q: Question; response?: Response; timeMs?: number }[]; label: string }) {
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
+  if (!items.length) return null
+  const go = async () => {
+    if (items.length > 10 && !window.confirm(`Send ${items.length} questions to Claude? That uses a good part of your Claude limit.`)) return
+    setBusy(true)
+    try {
+      for (const x of items) await askClaude(x.q, x)
+      setSent(true)
+      toast(`${items.length} sent. Solutions will appear under each question.`)
+    } catch (e) {
+      toast((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Button icon={<Sparkles size={18} />} disabled={busy || sent} onClick={go}>
+      {sent ? 'Sent to Claude' : label}
+    </Button>
+  )
+}

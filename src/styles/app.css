@@ -1580,6 +1580,135 @@ button.card {
   font-size: 0.92rem;
 }
 
+/* ask Claude */
+.tag-pill {
+  font-family: var(--mono);
+  letter-spacing: 0.01em;
+}
+.ask {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+.ask.ask-more {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.ask textarea {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.ask .link-btn {
+  margin-top: 0;
+}
+.ask-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ask-head svg {
+  color: var(--accent);
+}
+.ask-wait p {
+  margin: 6px 0 8px;
+}
+.ask-spin {
+  animation: ask-pulse 1.4s ease-in-out infinite;
+}
+@keyframes ask-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask-spin {
+    animation: none;
+  }
+}
+.ask-solution {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.ask-differs {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  font-size: 0.92rem;
+}
+.ask-differs > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--warn);
+}
+.ask-uses {
+  margin: 10px 0 0;
+  padding: 10px 12px 10px 28px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+}
+.ask-uses li + li,
+.ask-method li + li {
+  margin-top: 6px;
+}
+.ask-method {
+  margin-top: 14px;
+}
+.ask-method h4 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+.ask-n {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-ink);
+  font-size: 0.8rem;
+}
+.ask-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+.ask-method ol {
+  margin: 0;
+  list-style: decimal;
+  padding-left: 22px;
+}
+.ask-method li::marker {
+  color: var(--text-3);
+}
+.ask-method li .rich {
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.ask-new svg {
+  color: var(--warn);
+  vertical-align: -2px;
+}
+.ask-method p,
+.ask-saved,
+.ask-note {
+  margin: 8px 0;
+}
+
 /* ============ tests ============ */
 .test-hero {
   display: grid;

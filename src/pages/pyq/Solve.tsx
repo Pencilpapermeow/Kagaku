@@ -19,6 +19,7 @@ import { AnswerInput } from '../../ui/answer'
 import { MediaImage, QuestionStem, Rich } from '../../ui/content'
 import { Bar, Button, Empty, Sheet, Stat, cx, formatDuration, toast } from '../../ui/kit'
 import { VerifySheet } from '../../ui/VerifySheet'
+import { AskAll, AskCard, TagPill } from '../../ask/AskCard'
 import { usePyqStatus } from './data'
 import { ReasonChips, report, toggleBookmark } from '../Practice'
 
@@ -156,6 +157,7 @@ function Solve({ initial }: { initial: PyqSet }) {
           <div className={cx('pcard', w.verdict && (w.verdict.correct ? 'is-right' : 'is-wrong'))} key={id}>
             <div className="pcard-meta">
               <span className="pill">{FORMAT_LABEL[q.format]}</span>
+              <TagPill qid={id!} />
               {q.source?.label && <span className="pill pill-accent">{q.source.label}</span>}
               <span className={cx('pill pyq-clock', !open && time > 120_000 && 'pill-warn')} title="Time on this question">
                 <Timer size={13} /> {clock(time)}
@@ -199,6 +201,7 @@ function Solve({ initial }: { initial: PyqSet }) {
               ) : (
                 <p className="muted small solution">No written solution in the pack yet.</p>
               )}
+              <AskCard key={id} q={q} response={w.verdict ? w.response : undefined} timeMs={w.timeMs} />
               {w.verdict && !w.verdict.correct && <ReasonChips qid={id!} />}
               <Button size="sm" variant="ghost" icon={<RotateCcw size={15} />} onClick={again}>
                 Try again
@@ -291,10 +294,18 @@ function Finished({ set, work, onBack, onReview, onWrong }: { set: PyqSet; work:
             Redo the {wrong.length} wrong
           </Button>
         )}
+        <AskWrong ids={wrong} work={work} />
         <Button variant="ghost" onClick={onReview}>
           Go back to the last question
         </Button>
       </div>
     </div>
   )
+}
+
+/** All the wrong ones of this set, sent to Claude together. */
+function AskWrong({ ids, work }: { ids: string[]; work: Record<string, Work> }) {
+  const qs = useLiveQuery(() => db.questions.bulkGet(ids), [ids.join()])
+  const items = (qs ?? []).filter((q) => !!q).map((q) => ({ q: q as Question, response: work[q!.id].response, timeMs: work[q!.id].timeMs }))
+  return <AskAll items={items} label={`Ask Claude for the ${items.length} wrong`} />
 }

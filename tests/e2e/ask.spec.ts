@@ -1,0 +1,107 @@
+import { expect, test, type Page } from '@playwright/test'
+import { fakeIssues, type FakeIssues } from '../../src/test/fakeIssues'
+
+// "Ask Claude" against a stand-in for GitHub's issues; `gh.solve` plays the Claude chat.
+
+const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+const q = (id: string, extra = {}) => ({
+  id, chapter: 'math.quadratic', topic: 'Newton', format: 'single', stem: `${id}: value of $11P_{12}-11\\sqrt{2}P_{11}$?`,
+  options: ['$10P_9$', '$11P_9$', '$12P_9$', '$13P_9$'].map((text, i) => ({ id: 'ABCD'[i], text })), answer: 'B', verified: 'official', tags: ['pyq'],
+  source: { exam: 'JEE Main', year: 2024, paper: '9 Apr', label: 'JEE Main 2024 · 9 Apr' }, ...extra,
+})
+const PACK = { format: 'kagaku-pack', version: 1, id: 'e2e-ask', title: 'Ask pack', createdAt: '2026-12-23', questions: [q('Q-one', { image: PIXEL }), q('Q-two')] }
+
+const SOLUTION = {
+  answer: 'B', agrees: true,
+  uses: ["Newton's relation: $x^2=\\sqrt2x+\\sqrt3\\ \\Rightarrow\\ P_{n+2}=\\sqrt2P_{n+1}+\\sqrt3P_n$", '$P_n=\\alpha^n-\\beta^n$'],
+  methods: [
+    { name: 'Recurrence twice', time: '50 s', steps: ['$11P_{12}=11\\sqrt2P_{11}+11\\sqrt3P_{10}$', 'Expression $=(11\\sqrt3-10\\sqrt2)P_{10}+(11\\sqrt2+10)P_{11}-11\\sqrt2P_{11}-11\\sqrt3P_{10}=10P_{11}-10\\sqrt2P_{10}=10\\sqrt3P_9$', 'So [[B]]'], limits: 'the coefficients do not come from the equation itself.' },
+    { name: 'Match the options', time: '30 s', steps: ['Every option is $kP_9$, so only the leftover $10$ matters'], new: 'If all options share a factor, compare only the rest.' },
+  ],
+  saved: 'The roots $\\alpha,\\beta$ are never found.',
+}
+
+async function connect(page: Page, gh: FakeIssues) {
+  page.on('pageerror', (e) => {
+    throw e
+  })
+  await page.route('https://api.github.com/**', async (route) => {
+    const req = route.request()
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PATCH' }
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    const res = await gh.fetch(req.url(), { method: req.method(), body: req.postData() ?? undefined })
+    await route.fulfill({ status: res.status, headers: { ...cors, 'content-type': 'application/json' }, body: await res.text() })
+  })
+  await page.goto('#/settings')
+  await expect(async () => {
+    await page.getByPlaceholder('github_pat_…').fill('github_pat_test')
+    await page.getByRole('button', { name: 'Save token' }).click()
+    await expect(page.getByLabel('Sync this device automatically')).toBeEnabled({ timeout: 1000 })
+  }).toPass()
+  await page.goto('#/update')
+  await page.getByPlaceholder(/kagaku-pack/).fill(JSON.stringify(PACK))
+  await page.getByRole('button', { name: 'Check pasted pack' }).click()
+  await page.getByRole('button', { name: 'Add to Kagaku' }).click()
+  await expect(page.getByRole('button', { name: 'Remove Ask pack' })).toBeVisible()
+  await page.reload() // the app starts with the token: tags arrive
+}
+
+async function noSideScroll(page: Page) {
+  const { sw, w } = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, w: window.innerWidth }))
+  expect(sw).toBeLessThanOrEqual(w + 1)
+}
+
+test('ask Claude: the question goes out, the solution comes back under it', async ({ page }, info) => {
+  const gh = fakeIssues()
+  gh.files['tags.json'] = { v: 1, tags: { JM67: ['Q-one', 'Q-two'] } }
+  await connect(page, gh)
+  await page.goto('#/pyq/jm/c/math.quadratic')
+  await page.getByRole('button', { name: 'Practise these 2' }).click()
+  await expect(page.locator('.pcard .tag-pill')).toHaveText('JM67-001')
+  await expect(page.getByRole('button', { name: 'Ask Claude' })).toHaveCount(0) // only after his own attempt
+  await page.locator('.choice').first().click()
+  await page.getByRole('button', { name: 'Check', exact: true }).click()
+  await page.getByRole('button', { name: 'Add my method' }).click()
+  await page.getByLabel('Your method or doubt').fill('I found the roots first')
+  await page.getByRole('button', { name: 'Ask Claude' }).click()
+  await expect(page.getByText('Claude is solving…')).toBeVisible()
+  expect(gh.issues).toHaveLength(1)
+  expect(gh.comments.map((c) => c.body.split(' ')[0])).toEqual(['kagaku-pic', '**JM67-001**'])
+  expect(gh.comments[1].body).toContain('His note: I found the roots first')
+
+  gh.solve(() => SOLUTION)
+  const card = page.locator('.ask-solution')
+  await expect(card).toContainText('Recurrence twice', { timeout: 15_000 })
+  await expect(card).toContainText('So (B)')
+  await expect(card.locator('.katex-error')).toHaveCount(0)
+  await noSideScroll(page)
+  if (process.env.SHOTS) await card.screenshot({ path: `${process.env.SHOTS}/ask-${info.project.name}.png` })
+
+  // Second question: still the same queue, and all wrong ones can go together at the end.
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await page.locator('.choice').first().click()
+  await page.getByRole('button', { name: 'Check', exact: true }).click()
+  await page.getByRole('button', { name: 'Finish' }).click()
+  await page.getByRole('button', { name: 'Ask Claude for the 2 wrong' }).click()
+  await expect(page.getByRole('button', { name: 'Sent to Claude' })).toBeVisible()
+  await expect.poll(() => gh.comments.filter((c) => c.body.includes('kagaku-ask')).length).toBe(3)
+  expect(gh.issues).toHaveLength(1)
+
+  await page.goto('#/search')
+  await page.getByLabel('Search').fill('jm67-1')
+  await page.getByText('Open this question').click()
+  await expect(page.locator('.stem-text')).toContainText('Q-one')
+})
+
+test('ask Claude says what the token is missing', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'one run is enough')
+  const gh = fakeIssues()
+  gh.denied = true
+  await connect(page, gh)
+  await page.goto('#/pyq/jm/c/math.quadratic')
+  await page.getByRole('button', { name: 'Practise these 2' }).click()
+  await page.getByRole('button', { name: /Show answer/ }).click()
+  await page.getByRole('button', { name: 'Ask Claude' }).click()
+  await expect(page.getByText(/Issues: Read and write/)).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open Settings' })).toBeVisible()
+})

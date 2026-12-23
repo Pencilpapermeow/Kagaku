@@ -127,7 +127,7 @@ export function SettingsPage() {
           <KeyRound size={18} /> Content repo (GitHub)
         </h2>
         <p className="muted small">
-          A token for the private kagaku-content repo. Reading is enough for packs; sync between devices also needs it to write. It stays on this device and is never put in
+          A token for the private kagaku-content repo. Reading is enough for packs; "Ask Claude" also needs "Issues: Read and write", and sync between devices "Contents: Read and write". It stays on this device and is never put in
           backups.
         </p>
         <div className="form-grid">

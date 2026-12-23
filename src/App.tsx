@@ -18,6 +18,7 @@ import { PyqPage } from './pages/pyq/Bank'
 import { PyqListPage } from './pages/pyq/List'
 import { PyqSolvePage } from './pages/pyq/Solve'
 import { useSettings } from './db/settings'
+import { startAsk } from './ask/engine'
 
 // "Test from paper" loads only when used (pdf.js and OCR come with it, lazily).
 const PaperNewPage = lazy(() => import('./pages/paper/PaperNew').then((m) => ({ default: m.PaperNewPage })))
@@ -37,6 +38,12 @@ function AutoSync() {
       stop?.()
     }
   }, [])
+  return null
+}
+
+/** "Ask Claude": sends questions still in the outbox and fetches solutions. */
+function AskWatch() {
+  useEffect(() => startAsk(), [])
   return null
 }
 
@@ -82,6 +89,7 @@ export function App() {
     <HashRouter>
       <ThemeSync />
       <AutoSync />
+      <AskWatch />
       <ScrollTop />
       <Toasts />
       <Routes>

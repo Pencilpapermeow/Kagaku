@@ -57,11 +57,18 @@ Features need a paid, capable AI; content can keep coming after 10 Nov through t
 - [x] Speed: every screen opens with its last known content at once and refreshes quietly (Home start 6 s → 0.4 s, going back 3 s → instant, in the slowed-down test with all 303 packs)
 - [x] Wide maths and pictures in options no longer widen the page (practice and CBT too)
 
+## Done (23 Dec)
+
+- [x] **Ask Claude** under every answered question (PYQ, practice, test result) and for all wrong ones of a set or test; crisp solution with one or more methods comes back into the app (`docs/ASK_CLAUDE.md`)
+- [x] Permanent tags for all 17,554 stored questions (JM35-042), shown on the question and searchable
+
 ## Dropped by Uttam (22 Dec)
 
 - Writing solutions for all PYQs: cancelled, too much of his usage limit before JEE Main. Don't start it unless he asks.
 
 ## Waiting on Uttam
+
+- [ ] Ask Claude: token **Issues: Read and write**, and the GitHub event "issue opened" on the scheduled task "Kagaku: solve"; then one real question end to end
 
 - [ ] Give the content-repo token **Contents: Read and write** (GitHub → Settings → Developer settings → Fine-grained tokens → the Kagaku token → Edit), then Settings → "Sync between devices" on the iPad and the phone
 

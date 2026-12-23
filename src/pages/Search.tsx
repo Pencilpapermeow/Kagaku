@@ -6,6 +6,9 @@ import { buildSearchIndex, searchIndex, type Hits } from '../engine/search'
 import { Rich } from '../ui/content'
 import { Empty, TopBar } from '../ui/kit'
 import { QuestionSnippet } from './Notebooks'
+import { findByTag } from '../ask/tags'
+import { savePyqSet } from '../engine/pyq'
+import { TagPill } from '../ask/AskCard'
 
 export function SearchPage() {
   const [text, setText] = useState('')
@@ -46,6 +49,15 @@ export function SearchPage() {
       alive = false
     }
   }, [words])
+  // A tag like JM35-042 goes straight to its question.
+  const [tagged, setTagged] = useState<{ id: string; label: string }>()
+  useEffect(() => {
+    let alive = true
+    void findByTag(q).then((id) => alive && setTagged(id ? { id, label: q.toUpperCase() } : undefined))
+    return () => {
+      alive = false
+    }
+  }, [q])
   const remHits = hits.rem
   const qHits = hits.qs
 
@@ -54,7 +66,7 @@ export function SearchPage() {
       <TopBar title="Search" back={false} />
       <div className="search-box">
         <Search size={18} />
-        <input autoFocus type="search" placeholder="Formulas, questions, chapters…" value={text} onChange={(e) => setText(e.target.value)} aria-label="Search" />
+        <input autoFocus type="search" placeholder="Formulas, questions, chapters, or a tag like JM35-042" value={text} onChange={(e) => setText(e.target.value)} aria-label="Search" />
       </div>
       {!words.length ? (
         <Empty icon={<Search />} title="Search everything">
@@ -62,6 +74,12 @@ export function SearchPage() {
         </Empty>
       ) : (
         <div className="search-results">
+          {tagged && (
+            <Link to="/pyq/solve" className="card result" onClick={() => savePyqSet({ title: tagged.label, ids: [tagged.id], at: 0 })}>
+              <TagPill qid={tagged.id} />
+              <b>Open this question</b>
+            </Link>
+          )}
           {chapterHits.length > 0 && (
             <section>
               <h2 className="section-title small">Chapters</h2>
@@ -95,7 +113,7 @@ export function SearchPage() {
             </section>
           )}
           {left !== 100 && <p className="muted small pad">Searching…{left ? ` ${left}%` : ''}</p>}
-          {left === 100 && !chapterHits.length && !remHits.length && !qHits.length && <Empty title="No matches" />}
+          {left === 100 && !chapterHits.length && !remHits.length && !qHits.length && !tagged && <Empty title="No matches" />}
         </div>
       )}
     </div>

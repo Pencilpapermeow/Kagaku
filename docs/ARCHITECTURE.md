@@ -32,6 +32,8 @@ src/
   ink/       handwritten point cards: stroke maths (geometry.ts, unit-tested), SVG view, store
   sync/      device sync through the private repo: GitHub Git Data client, three-way merge,
              one adapter per synced kind, engine (status.ts is the light part the screens use)
+  ask/       "Ask Claude": question tags, sending to and reading from the private repo's issues, solution card
+             (docs/ASK_CLAUDE.md)
   pages/     one file per screen (pages/paper/: upload, check & start, crop editor;
              InkEditor.tsx: the full-screen handwriting pad)
   styles/    tokens.css (theme variables, dark default + light) and app.css

@@ -21,6 +21,7 @@ import { AnswerInput } from '../ui/answer'
 import { QuestionStem, Rich, MediaImage } from '../ui/content'
 import { Bar, Button, Chip, Empty, Stat, cx, formatDuration, toast } from '../ui/kit'
 import { VerifySheet } from '../ui/VerifySheet'
+import { AskCard, TagPill } from '../ask/AskCard'
 
 interface Done {
   q: Question
@@ -168,6 +169,7 @@ export function PracticePage() {
       <div className={cx('pcard', verdict && (verdict.correct ? 'is-right' : 'is-wrong'))} key={q.id + i}>
         <div className="pcard-meta">
           <span className="pill">{FORMAT_LABEL[q.format]}</span>
+          <TagPill qid={q.id} />
           <span className="muted small">{chapterName.get(q.chapter)}</span>
           {q.source?.label && <span className="muted small">· {q.source.label}</span>}
           {generated && <span className="pill pill-accent">To Remember{levelOf(q) ? ` · Lv ${levelOf(q)}` : ''}</span>}
@@ -215,6 +217,7 @@ export function PracticePage() {
               </details>
             ))}
           {generated && wrongish && <p className="muted small again-note">This will come back in a few questions, asked another way.</p>}
+          <AskCard key={q.id + i} q={q} response={verdict.attempted ? response : undefined} timeMs={done.at(-1)?.timeMs} />
           {!verdict.correct && verdict.attempted && <ReasonChips qid={q.id} />}
         </div>
       )}

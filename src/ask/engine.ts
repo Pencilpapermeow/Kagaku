@@ -1,0 +1,300 @@
+// Sends questions to the queue in his private repo and brings the solutions back.
+//
+// A queue is one GitHub issue. Opening an issue starts his scheduled task "Kagaku: solve" (a new
+// Claude chat); every question is a comment on it. While that chat is awake, further questions
+// go to the same issue, so 100 questions don't start 100 chats. If nobody seems awake, a new
+// issue "rings" again and names the older open queues, so nothing is lost.
+
+import { useSyncExternalStore } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '../db/db'
+import { getSettings } from '../db/settings'
+import type { Question } from '../content/schema'
+import { buildAsk, type AskExtras } from './build'
+import { refreshTags } from './tags'
+import type { AskRow, ClaudeSolution, SolutionMethod } from './types'
+
+const API = 'https://api.github.com'
+const MIN = 60_000
+/** A chat stays awake 4 minutes after its last answer, and may think for a few more. */
+const AWAKE = 8 * MIN
+/** No answer after this long: something is wrong (usually Claude's usage limit). */
+export const LATE = 8 * MIN
+const POLL_WAITING = 6_000
+const POLL_LATE = 60_000
+
+class AskError extends Error {}
+
+async function gh<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const { githubRepo, githubToken } = await getSettings()
+  if (!githubToken) throw new AskError('Add your GitHub token in Settings first.')
+  let res: Response
+  try {
+    res = await fetch(`${API}/repos/${githubRepo}${path}`, {
+      method,
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${githubToken}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: 'no-store',
+    })
+  } catch {
+    throw new Error('No internet. The question will go when you are back online.')
+  }
+  if (res.ok) return (await res.json()) as T
+  if (res.status === 401) throw new AskError('GitHub says the token is wrong or expired. Make a new one in Settings.')
+  if (res.status === 403 || res.status === 404) {
+    if (/rate limit|abuse|secondary/i.test(await res.text())) throw new Error('GitHub asked to slow down. Trying again in a minute.')
+    throw new AskError('The GitHub token can’t open issues yet. On GitHub, give it "Issues: Read and write" for kagaku-content.')
+  }
+  throw new Error(`GitHub error ${res.status}`)
+}
+
+// ---------------------------------------------------------------------------- the queue
+
+interface Issue {
+  number: number
+  state: string
+  created_at: string
+  body: string | null
+  pull_request?: unknown
+}
+
+const QUEUE = /<!-- kagaku-queue \{.*?\} -->/
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Issue number → last time a solution from it arrived here (that chat is awake). */
+const heardFrom = new Map<number, number>()
+
+async function openQueues(): Promise<Issue[]> {
+  const all = await gh<Issue[]>('GET', '/issues?state=open&sort=created&direction=desc&per_page=30')
+  return all.filter((i) => !i.pull_request && QUEUE.test(i.body ?? ''))
+}
+
+function awake(i: Issue): boolean {
+  return Date.now() - Math.max(Date.parse(i.created_at), heardFrom.get(i.number) ?? 0) < AWAKE
+}
+
+/** Opens a new queue, which starts a new chat. It also covers the older open ones. */
+async function ring(older: Issue[], count: number): Promise<Issue> {
+  const more = older.map((i) => i.number)
+  return gh<Issue>('POST', '/issues', {
+    title: `Kagaku questions: ${count}`,
+    body: `Sent from Kagaku. The questions are in the comments.\n\n<!-- kagaku-queue ${JSON.stringify({ v: 1, ...(more.length ? { more } : {}) })} -->`,
+  })
+}
+
+// ---------------------------------------------------------------------------- sending
+
+/** Remembers the question and sends it. Asking twice for the same question does nothing. */
+export async function askClaude(shown: Question, extras: AskExtras = {}): Promise<void> {
+  const { githubToken } = await getSettings()
+  if (!githubToken) throw new AskError('Add your GitHub token in Settings first.')
+  const pending = await db.asks.where('qid').equals(shown.id).toArray()
+  if (pending.some((a) => a.status !== 'done')) return
+  const id = `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
+  await db.asks.put({ id, qid: shown.id, at: Date.now(), status: 'sending', outbox: await buildAsk(id, shown, extras), rings: 0 })
+  void flush()
+}
+
+let flushing: Promise<void> | undefined
+
+/** Sends everything that is still in the outbox, one question after the other. */
+export function flush(): Promise<void> {
+  flushing ??= send()
+    .catch(() => {})
+    .finally(() => (flushing = undefined))
+  return flushing
+}
+
+async function send() {
+  const rows = () => db.asks.where('status').equals('sending').sortBy('at')
+  if (!(await rows()).length) return
+  let queue: Issue | undefined
+  try {
+    for (let list = await rows(); list.length; list = await rows()) {
+      if (!queue) {
+        const open = await openQueues()
+        queue = open.find(awake) ?? (await ring(open, list.length))
+      }
+      const a = list[0]
+      while (a.outbox.length) {
+        await gh('POST', `/issues/${queue.number}/comments`, { body: a.outbox[0] })
+        a.outbox.shift()
+        await db.asks.update(a.id, { outbox: a.outbox })
+        if (list.length > 3) await wait(700) // GitHub dislikes bursts
+      }
+      // The chat may have closed the queue in the very moment the question arrived.
+      const now = await gh<Issue>('GET', `/issues/${queue.number}`)
+      if (now.state !== 'open') queue = await ring([now], list.length)
+      await db.asks.update(a.id, { status: 'waiting', sentAt: Date.now(), rangAt: Date.now(), error: undefined })
+      schedule(POLL_WAITING)
+    }
+  } catch (e) {
+    await db.asks.where('status').equals('sending').modify({ error: (e as Error).message })
+    if (!(e instanceof AskError)) setTimeout(() => void flush(), MIN)
+  }
+}
+
+/** Calls a new chat for everything that is still waiting. */
+export async function ringAgain(): Promise<void> {
+  const list = await db.asks.where('status').equals('waiting').toArray()
+  if (!list.length) return void flush()
+  await ring(await openQueues(), list.length)
+  await db.asks.bulkPut(list.map((a) => ({ ...a, rings: a.rings + 1, rangAt: Date.now() })))
+  schedule(POLL_WAITING)
+}
+
+/** Forget a question that is still waiting (its answer is still shown if it comes). */
+export async function cancelAsk(qid: string): Promise<void> {
+  await db.asks.where('qid').equals(qid).delete()
+}
+
+// ---------------------------------------------------------------------------- receiving
+
+interface Comment {
+  body: string
+  updated_at: string
+  created_at: string
+  issue_url: string
+}
+
+const SOLUTION = /<!-- kagaku-solution -->\s*```json\n([\s\S]*?)\n```/
+const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v : undefined)
+const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+
+export function parseSolution(body: string, at: number): ClaudeSolution | undefined {
+  const m = body.match(SOLUTION)
+  if (!m) return undefined
+  let j: Record<string, unknown>
+  try {
+    j = JSON.parse(m[1])
+  } catch {
+    return undefined
+  }
+  if (typeof j.id !== 'string' || typeof j.qid !== 'string') return undefined
+  const methods: SolutionMethod[] = (Array.isArray(j.methods) ? j.methods : []).map((x: Record<string, unknown>) => ({
+    name: text(x.name) ?? 'Method',
+    time: text(x.time),
+    steps: texts(x.steps),
+    new: text(x.new),
+    limits: text(x.limits),
+  }))
+  return { id: j.id, qid: j.qid, tag: text(j.tag), at, answer: j.answer, agrees: typeof j.agrees === 'boolean' ? j.agrees : undefined, uses: texts(j.uses), methods, saved: text(j.saved), note: text(j.note) }
+}
+
+/** Reads every comment since the last look. Returns how many solutions arrived. */
+export async function poll(): Promise<number> {
+  const cursor = await db.kv.get('ask-cursor')
+  const since = (cursor?.value as string | undefined) ?? new Date(Date.now() - 90 * 24 * 60 * MIN).toISOString()
+  let arrived = 0
+  for (let page = 1; page <= 50; page++) {
+    const list = await gh<Comment[]>('GET', `/issues/comments?sort=updated&direction=asc&per_page=100&page=${page}&since=${encodeURIComponent(since)}`)
+    const found: ClaudeSolution[] = []
+    for (const c of list) {
+      const s = parseSolution(c.body, Date.parse(c.created_at))
+      if (!s) continue
+      found.push(s)
+      const n = Number(c.issue_url.split('/').pop())
+      heardFrom.set(n, Math.max(heardFrom.get(n) ?? 0, s.at))
+    }
+    if (found.length) {
+      const known = await db.solutions.bulkGet(found.map((s) => s.id))
+      arrived += known.filter((k) => !k).length
+      await db.solutions.bulkPut(found)
+      await db.asks.where('id').anyOf(found.map((s) => s.id)).modify({ status: 'done', outbox: [], error: undefined })
+    }
+    if (list.length) await db.kv.put({ key: 'ask-cursor', value: list[list.length - 1].updated_at, at: Date.now() })
+    if (list.length < 100) break
+  }
+  return arrived
+}
+
+// ---------------------------------------------------------------------------- in the background
+
+let timer: ReturnType<typeof setTimeout> | undefined
+let error: string | undefined
+const listeners = new Set<() => void>()
+const setError = (e?: string) => {
+  if (e === error) return
+  error = e
+  listeners.forEach((l) => l())
+}
+export const useAskError = () =>
+  useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => error,
+  )
+
+function schedule(ms: number) {
+  clearTimeout(timer)
+  timer = setTimeout(() => void tick(), ms)
+}
+
+async function tick() {
+  const waiting = await db.asks.where('status').equals('waiting').toArray()
+  if (!waiting.length || document.hidden) return
+  let next = POLL_WAITING
+  try {
+    await poll()
+    setError()
+    const left = await db.asks.where('status').equals('waiting').toArray()
+    if (!left.length) return
+    // A chat that never came (or stopped half-way) is called once more by itself, then he decides.
+    const newest = Math.max(...left.map((a) => a.rangAt ?? a.at), ...heardFrom.values())
+    if (Date.now() - newest > LATE) {
+      if (left.some((a) => a.rings === 0)) await ringAgain()
+      else next = POLL_LATE
+    }
+  } catch (e) {
+    setError((e as Error).message)
+    next = POLL_LATE
+  }
+  schedule(next)
+}
+
+/** On start and whenever he comes back: send what is left, fetch what arrived (any device). */
+export function startAsk(): () => void {
+  let last = 0
+  const wake = async (gap: number) => {
+    if (document.hidden || Date.now() - last < gap) return
+    last = Date.now()
+    if (!(await getSettings()).githubToken) return
+    void flush()
+    void refreshTags().catch(() => {})
+    // Only once he uses this: without "Issues" permission the token can't read comments.
+    try {
+      await poll()
+    } catch {
+      // Shown when he has something waiting.
+    }
+    schedule(POLL_WAITING)
+  }
+  const first = setTimeout(() => void wake(0), 2500)
+  const onVis = () => void wake(20_000)
+  const onOnline = () => void wake(0)
+  document.addEventListener('visibilitychange', onVis)
+  window.addEventListener('online', onOnline)
+  return () => {
+    clearTimeout(first)
+    clearTimeout(timer)
+    document.removeEventListener('visibilitychange', onVis)
+    window.removeEventListener('online', onOnline)
+  }
+}
+
+// ---------------------------------------------------------------------------- for the screens
+
+export function useAsk(qid: string | undefined): { ask?: AskRow; solution?: ClaudeSolution } | undefined {
+  return useLiveQuery(async () => {
+    if (!qid) return {}
+    const [asks, sols] = await Promise.all([db.asks.where('qid').equals(qid).sortBy('at'), db.solutions.where('qid').equals(qid).sortBy('at')])
+    return { ask: asks.at(-1), solution: sols.at(-1) }
+  }, [qid])
+}

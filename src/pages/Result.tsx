@@ -13,6 +13,7 @@ import { AnswerInput } from '../ui/answer'
 import { QuestionStem, Rich } from '../ui/content'
 import { Bar, Chip, Sheet, Stat, TopBar, cx, formatDuration } from '../ui/kit'
 import { VerifySheet } from '../ui/VerifySheet'
+import { AskAll, AskCard, TagPill } from '../ask/AskCard'
 
 type Filter = 'all' | 'wrong' | 'right' | 'skipped'
 
@@ -79,6 +80,14 @@ export function ResultPage() {
           </Chip>
         ))}
       </div>
+      <div className="row">
+        <AskAll
+          items={result.perQuestion
+            .filter((x) => x.verdict.attempted && !x.verdict.correct && questions?.get(x.qid))
+            .map((x) => ({ q: questions!.get(x.qid)!, response: test.responses[x.qid]?.answer as Response | undefined, timeMs: x.timeMs }))}
+          label={`Ask Claude for the ${result.wrong} wrong`}
+        />
+      </div>
       <div className="qwise">
         {list.map((x) => {
           const n = result.perQuestion.indexOf(x) + 1
@@ -101,12 +110,14 @@ export function ResultPage() {
       <Sheet open={!!oq} onClose={() => setOpen(undefined)} title={open ? `Question ${result.perQuestion.indexOf(open) + 1}` : ''} wide>
         {oq && open && (
           <div className="review">
+            <TagPill qid={oq.id} />
             <QuestionStem q={oq} />
             <AnswerInput q={oq} value={oresp} onChange={() => {}} reveal variant="cbt" />
             <p>
               Your answer: <b>{describeResponse(oq, oresp)}</b> · Key: <b>{describeAnswer(oq)}</b> · Marks: <b>{open.marks}</b>
             </p>
             {oq.solution && <Rich text={oq.solution} className="solution" />}
+            <AskCard key={oq.id} q={oq} response={oresp} timeMs={open.timeMs} />
             {isPaperId(oq.id) && (
               <label className="field">
                 <span className="field-label">Chapter (for the Galti Notebook)</span>
