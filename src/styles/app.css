@@ -4473,3 +4473,115 @@ button.chapter-row {
 .note-group[open] > a {
   margin-left: 18px;
 }
+
+/* More pieces of his physics notes: remarks, boards, steps, symbol lists (tools/drill/phys.py) */
+.nhtml .why {
+  background: #fff3a3;
+  padding: 0.5rem 0.8rem;
+  border-radius: 5px;
+  margin: 0.8rem 0;
+}
+.nhtml .hist {
+  border: 2px solid #38b2ac;
+  border-radius: 20px;
+  padding: 0.7rem 1rem;
+  margin: 0.8rem 0;
+  color: #0f5f6b;
+}
+.nhtml .hist > svg {
+  display: none;
+}
+.nhtml .hist .ht {
+  display: block;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #c0265f;
+  margin-bottom: 3px;
+}
+.nhtml .sym {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 16px;
+  background: #f5f6f8;
+  border-left: 4px solid #8a8f9c;
+  padding: 0.5rem 0.8rem;
+  margin: 0.7rem 0;
+  font-size: 0.92rem;
+}
+.nhtml .board {
+  margin: 0.8rem 0;
+  padding: 0.7rem 0.9rem;
+  background: #fcfcf7;
+  border: 1.5px solid #d8d3c0;
+  border-radius: 12px;
+}
+.nhtml .mathb {
+  overflow-x: auto;
+  overflow-y: hidden;
+  margin: 0.55rem 0;
+}
+.nhtml .steps,
+.nhtml .side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 14px;
+  margin: 0.7rem 0;
+}
+.nhtml .pcap figcaption,
+.nhtml .steps figcaption,
+.nhtml .fcap,
+.nhtml .lcap,
+.nhtml .mt {
+  color: #5b21b6;
+  text-align: left;
+}
+.nhtml .tl {
+  color: #92400e;
+}
+.nhtml .tbw {
+  overflow-x: auto;
+}
+.nhtml .ms {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 4px;
+  padding: 5px 0;
+  border-top: 1px solid #ece6f7;
+}
+.nhtml .ms:first-child {
+  border-top: 0;
+}
+.nhtml .mk {
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: #5b21b6;
+  color: #fff;
+  text-align: center;
+  line-height: 23px;
+}
+.nhtml .jn {
+  border-left: 3px solid #d5dbea;
+  padding-left: 10px;
+  margin-top: 0.6rem;
+}
+.nhtml .kr {
+  color: #d1342f;
+}
+.nhtml .kg {
+  color: #15803d;
+}
+.nhtml .kb {
+  color: #1f4fd1;
+}
+.nhtml .ko {
+  color: #c2560c;
+}
+.nhtml .kp {
+  color: #6d28d9;
+}
+.nhtml .kk {
+  color: #be185d;
+}
