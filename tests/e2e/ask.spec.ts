@@ -155,3 +155,41 @@ test('cards from a solved question: To Remember, practice by level, then the par
   await page.getByRole('button', { name: /Next|Skip/ }).first().click()
   await expect(page.locator('.stem-text')).toContainText('Q-two')
 })
+
+test('the concept itself is asked: its questions come first, with their drawing, then the problems', async ({ page }, info) => {
+  const svg = '<svg width="448" height="280" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><rect x="1" y="1" width="318" height="198" fill="#fff" stroke="#222"/><path d="M20 40 Q160 260 300 40" fill="none" stroke="#222" stroke-width="2"/><text x="150" y="30" font-size="14">y = f(x)</text></svg>'
+  const concept = "Newton's relation for $\\alpha^{n}+\\beta^{n}$"
+  const asks = [
+    { format: 'truefalse', level: 1, topic: concept, stem: 'If $\\alpha,\\beta$ are the roots of $ax^{2}+bx+c=0$ and $U_{n}=\\alpha^{n}+\\beta^{n}$, then $aU_{n+2}+bU_{n+1}+cU_{n}=0$ holds only when $\\alpha$ and $\\beta$ are real.', image: `data:image/svg+xml;base64,${btoa(svg)}`, answer: false, solution: 'Proof mein "real" kahin lagta hi nahi.\n$a\\alpha^{2}+b\\alpha+c=0$ complex root ke liye bhi sach hai.' },
+    { format: 'assertion', level: 3, topic: concept, stem: '', assertion: '$U_{0}=2$', reason: '$\\alpha^{0}=\\beta^{0}=1$ for non-zero roots', answer: 'both-explains', solution: '$1+1=2$' },
+  ]
+  const gh = fakeIssues()
+  gh.files['tags.json'] = { v: 1, tags: { JM67: ['Q-one'], JA67: ['Q-two'] } }
+  await connect(page, gh)
+  await page.goto('#/pyq/jm/c/math.quadratic')
+  await page.getByRole('button', { name: 'Practise these 2' }).click()
+  await page.locator('.choice').first().click()
+  await page.getByRole('button', { name: 'Check', exact: true }).click()
+  await page.getByRole('button', { name: 'Ask Claude' }).click()
+  await expect.poll(() => gh.comments.length).toBe(2)
+  gh.solve(() => SOLUTION)
+  await expect(page.getByText('Claude is writing its cards')).toBeVisible({ timeout: 15_000 })
+  gh.cards(() => ({ v: 2, cards: [], problems: [...asks, ...family.problems] }))
+  await page.getByRole('link', { name: /In To Remember: 8 questions/ }).click({ timeout: 20_000 })
+
+  const fam = page.locator('.family')
+  await expect(fam.locator('.family-title')).toContainText("Newton's relation")
+  await expect(fam.locator('.family-problems')).toHaveCount(2)
+  await expect(fam.locator('.family-problems').first().locator('li')).toHaveCount(2)
+  await noSideScroll(page)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/concepts-${info.project.name}.png`, fullPage: true })
+  await fam.getByRole('button', { name: 'Solve these' }).click()
+  await expect.poll(() => page.locator('.stem-img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(448)
+  await page.locator('.choice', { hasText: 'False' }).click()
+  await page.getByRole('button', { name: 'Check', exact: true }).click()
+  await expect(page.locator('.feedback.good')).toBeVisible()
+  await expect(page.getByText('kahin lagta hi nahi')).toBeVisible() // the Why is open: it is the lesson
+  await expect(page.locator('.katex-error')).toHaveCount(0)
+  await noSideScroll(page)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/concept-ask-${info.project.name}.png`, fullPage: true })
+})

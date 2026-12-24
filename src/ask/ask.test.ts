@@ -147,6 +147,23 @@ describe('cards from a solved question', () => {
     expect(await db.families.count()).toBe(1)
     expect(await db.questions.where('packId').equals('family').count()).toBe(6)
   })
+  it('asks the concepts first; an older family keeps its problems and results when its cards become questions', async () => {
+    await send()
+    const id = (await db.families.toArray())[0].problems[0]
+    const first = (await db.questions.get(id))!
+    const asks = ['statement', 'limit'].map((x) => ({ format: 'truefalse', level: 1, topic: 'The relation', stem: `Is the ${x} right?`, answer: false, solution: 'Why' }))
+    const sent = gh.comments.at(-1)!
+    const body = sent.body.replace(/```json\n([\s\S]*?)\n```/, (_, j) => '```json\n' + JSON.stringify({ ...JSON.parse(j), v: 2, cards: [], problems: [...family.problems, ...asks] }) + '\n```')
+    gh.comments.push({ ...sent, body, at: new Date(Date.now() + 5000).toISOString() })
+    await poll()
+    const [f] = await db.families.toArray()
+    expect(f.cards).toEqual([])
+    expect(await db.questions.get(id)).toMatchObject({ stem: first.stem })
+    const all = await buildPractice({ mode: 'family', parent: 'jm-1', size: 15, seed: 1 })
+    expect(all).toHaveLength(8)
+    expect(all.map((x) => x.topic)).toEqual(['The relation', 'The relation', ...Array(6).fill(undefined)])
+    expect(all[2].id).toBe(id)
+  })
   it('gives harder problems at a higher level, from To Remember only', async () => {
     await send()
     const at = async (level: 1 | 4) => {

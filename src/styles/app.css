@@ -1792,6 +1792,10 @@ a.ask-cards {
   padding-top: 16px;
   border-top: 1px solid var(--line);
 }
+.family-body > .family-problems:first-child {
+  padding-top: 4px;
+  border-top: 0;
+}
 .ccard h4,
 .family-problems h4 {
   margin: 0 0 6px;

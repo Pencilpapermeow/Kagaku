@@ -11,7 +11,7 @@ import { LEVEL_NAME, levelOf } from '../engine/generate'
 import { savePyqSet } from '../engine/pyq'
 import { Rich } from '../ui/content'
 import { Button, cx } from '../ui/kit'
-import { nextRivals, solvedNow } from './family'
+import { inOrder, nextRivals, solvedNow } from './family'
 import { useTag } from './tags'
 import type { FamilyCard, FamilyRow } from './types'
 
@@ -66,14 +66,19 @@ function Family({ qid, rows, data, startOpen, scroll }: { qid: string; rows: Fam
     if (scroll) ref.current?.scrollIntoView({ block: 'start' })
   }, [scroll])
   const rivals = data.rivals.get(qid) ?? []
-  const problems = rows.flatMap((r) => r.problems).filter((id) => data.questions.has(id))
+  const all = inOrder(rows.flatMap((r) => r.problems.flatMap((id) => data.questions.get(id) ?? [])))
+  const problems = all.map((q) => q.id)
   const right = problems.filter((id) => data.solved.has(id)).length
+  // One part for each concept that is asked, then the problems.
+  const parts = new Map<string, Question[]>()
+  for (const q of all) parts.set(q.topic ?? '', [...(parts.get(q.topic ?? '') ?? []), q])
+  const title = rows[0].cards[0]?.title ?? all[0]?.topic
   const ready = problems.length > 0 && right === problems.length
   return (
     <article className="card family" ref={ref}>
       <button type="button" className="family-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="pill tag-pill">{name}</span>
-        <Rich as="span" text={rows[0].cards[0]?.title} className="family-title" />
+        <Rich as="span" text={title} className="family-title" />
         <span className={cx('family-count', ready && 'ready')} aria-label={`${right} of ${problems.length} problems right`}>
           {right}/{problems.length}
         </span>
@@ -82,20 +87,20 @@ function Family({ qid, rows, data, startOpen, scroll }: { qid: string; rows: Fam
       {open && (
         <div className="family-body">
           {rows.flatMap((r) => r.cards.map((c, i) => <ConceptCard key={`${r.id}${i}`} c={c} titled={c !== rows[0].cards[0]} />))}
-          {problems.length > 0 && (
-            <div className="family-problems">
-              <h4>Practice problems</h4>
+          {[...parts].map(([concept, qs]) => (
+            <div className="family-problems" key={concept}>
+              <h4>{concept ? <Rich as="span" text={concept} /> : 'Practice problems'}</h4>
               <ol>
-                {problems.map((id) => (
-                  <li key={id}>
-                    {data.solved.has(id) ? <CheckCircle2 size={17} className="ok" aria-label="Right" /> : <Circle size={17} aria-label="Not yet" />}
-                    <Rich as="span" text={stemOf(data.questions.get(id)!)} />
-                    <span className="muted small family-lv">{LEVEL_NAME[levelOf(data.questions.get(id)!) ?? 1]}</span>
+                {qs.map((q) => (
+                  <li key={q.id}>
+                    {data.solved.has(q.id) ? <CheckCircle2 size={17} className="ok" aria-label="Right" /> : <Circle size={17} aria-label="Not yet" />}
+                    <Rich as="span" text={stemOf(q)} />
+                    <span className="muted small family-lv">{LEVEL_NAME[levelOf(q) ?? 1]}</span>
                   </li>
                 ))}
               </ol>
             </div>
-          )}
+          ))}
           <div className="row gap wrap">
             {problems.length > 0 && (
               <Button variant={ready ? 'soft' : 'primary'} icon={<Play size={17} />} onClick={() => nav(`/practice?m=family&q=${encodeURIComponent(qid)}&c=${rows[0].chapter}`)}>

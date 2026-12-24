@@ -130,7 +130,8 @@ function CardsLine({ ask, family }: { ask?: AskRow; family?: FamilyRow }) {
       <Link className="ask-cards" to={`/c/${family.chapter}?tab=remember&f=${encodeURIComponent(family.qid)}`}>
         <BookOpen size={17} />
         <span>
-          <b>In To Remember:</b> {family.cards.length} {family.cards.length === 1 ? 'card' : 'cards'} and {family.problems.length} {family.problems.length === 1 ? 'problem' : 'problems'} from this question
+          <b>In To Remember:</b> {family.cards.length > 0 && `${family.cards.length} ${family.cards.length === 1 ? 'card' : 'cards'} and `}
+          {family.problems.length} {family.cards.length ? (family.problems.length === 1 ? 'problem' : 'problems') : 'questions'} from this question
         </span>
       </Link>
     )

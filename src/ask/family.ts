@@ -1,6 +1,8 @@
-// Cards and problems made from a solved question: the "children" of that question. Claude writes them
-// right after the solution. The problems are ordinary questions (pack "family"), so practice, Galti,
-// bookmarks and tests treat them like any other; the concept cards are in db.families.
+// Questions made from a solved question: the "children" of that question. Claude writes them right after
+// the solution. First come questions on the concepts themselves (is this statement right, does this
+// explanation hold, is this its limit), each with its concept's name in `topic`; then problems that use
+// them. All are ordinary questions (pack "family"), so practice, Galti, bookmarks and tests treat them like
+// any other. Older families have cards to read instead of the concept questions (db.families).
 
 import { db, type QuestionRow } from '../db/db'
 import { zQuestion, type Question } from '../content/schema'
@@ -76,9 +78,12 @@ export async function familyOf(qid: string): Promise<FamilyRow | undefined> {
   return isFamilyId(qid) ? db.families.get(qid.split(':')[1]) : undefined
 }
 
+/** The concepts first, each with its questions as they were written; then the problems that use them. */
+export const inOrder = (qs: Question[]): Question[] => [...qs.filter((q) => q.topic), ...qs.filter((q) => !q.topic)]
+
 export async function familyProblems(parent: string): Promise<Question[]> {
   const rows = await db.families.where('qid').equals(parent).sortBy('at')
-  return (await db.questions.bulkGet(rows.flatMap((r) => r.problems))).filter((q) => !!q)
+  return inOrder((await db.questions.bulkGet(rows.flatMap((r) => r.problems))).filter((q) => !!q))
 }
 
 /** What he should face now that the children are right: the parent, then the JEE Advanced one. */

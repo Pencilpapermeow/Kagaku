@@ -27,7 +27,7 @@ normal Pro limit.
   chapters without a number in his list are 96 and up. The list is `tags.json` in the content repo, append-only:
   after adding packs run `python3 tools/ask/make_tags.py` there. Search opens a question by its tag.
 - **Cards** (`src/ask/family.ts`, `Family.tsx`): after the solution the same chat writes a "family" for the question
-  (`kagaku-cards` + JSON): 1 to 4 concept cards (`db.families`) and 4 to 6 problems (`db.questions`, pack `family`, ids
+  (`kagaku-cards` + JSON): questions on 1 to 4 concepts (the concept is their `topic`; until 24 Dec 2026 these were cards to read, in `db.families`) and 5 or 6 problems (`db.questions`, pack `family`, ids
   `c:<ask id>:<n>`, tag `lv:1` to `lv:4`). One family per parent; the problems of a family never get their own.
   Shown in To Remember, practised with "From To Remember": those places in a session take the next problem at the
   level he has by then (`takeProblem` in `engine/adaptive.ts`). When all are right the parent comes back, then the

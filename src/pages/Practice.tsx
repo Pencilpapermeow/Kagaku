@@ -250,7 +250,8 @@ export function PracticePage() {
                 <SolutionBody q={q} />
               </div>
             ) : (
-              <details className="solution">
+              // A question on a concept teaches in its Why, also when the answer was right.
+              <details className="solution" open={isFamilyId(q.id) && !!q.topic}>
                 <summary className="muted small">Why? (tap)</summary>
                 <SolutionBody q={q} />
               </details>
