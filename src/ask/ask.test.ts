@@ -38,6 +38,7 @@ beforeEach(async () => {
   gh = fakeIssues()
   vi.stubGlobal('fetch', gh.fetch)
   await setSetting('githubToken', 'github_pat_x')
+  await db.packs.put({ id: 'p', title: 'P', createdAt: '', importedAt: 1, via: 'repo', bytes: 1, chapters: [q.chapter], counts: { questions: 2, remember: 0, passages: 0, papers: 0, media: 0 } })
   await db.questions.bulkPut([{ ...q, packId: 'p', origin: 'pack' } as QuestionRow, { ...q, id: 'jm-2', packId: 'p', origin: 'pack' } as QuestionRow])
 })
 afterEach(() => vi.unstubAllGlobals())

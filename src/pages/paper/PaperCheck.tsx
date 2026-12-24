@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { useLiveQuery } from 'dexie-react-hooks'
+import { useLiveQuery } from '../../db/live'
 import { AlertTriangle, Check, CheckCheck, Crop, ImageOff, Loader2, Merge, Play, Plus, Trash2 } from 'lucide-react'
 import { db } from '../../db/db'
 import { SUBJECTS, type SubjectId } from '../../content/syllabus'

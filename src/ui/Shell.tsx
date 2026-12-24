@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { BookMarked, ClipboardList, Home, Search, Settings2 } from 'lucide-react'
 import { Logo } from './Logo'
+import { Guard } from './Guard'
 import { UpdatePrompt } from './UpdatePrompt'
 
 const NAV = [
@@ -33,7 +34,9 @@ export function Shell() {
       </nav>
       <main className="page">
         <UpdatePrompt />
-        <Outlet />
+        <Guard>
+          <Outlet />
+        </Guard>
       </main>
     </div>
   )

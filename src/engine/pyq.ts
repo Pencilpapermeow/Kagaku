@@ -6,13 +6,14 @@ import { db, type AttemptRow, type QuestionRow } from '../db/db'
 import { isEmpty, type Response } from './marking'
 import type { Question, QuestionFormat } from '../content/schema'
 import { BASE_CHAPTERS } from '../content/syllabus'
+import { BANK_EXAMS, isDrillPack, loadContent, type ChapterDigest } from './digest'
 
 export type BankId = 'ja' | 'jm'
 export const BANK_IDS: BankId[] = ['ja', 'jm']
 /** `exams`: every name the exam has had, as written in `source.exam` of the packs. */
 export const BANKS: Record<BankId, { name: string; exams: string[] }> = {
-  ja: { name: 'JEE Advanced', exams: ['JEE Advanced', 'IIT-JEE'] },
-  jm: { name: 'JEE Main', exams: ['JEE Main', 'AIEEE'] },
+  ja: { name: 'JEE Advanced', exams: [...BANK_EXAMS.ja] },
+  jm: { name: 'JEE Main', exams: [...BANK_EXAMS.jm] },
 }
 
 /** What the exam was called that year (JEE Advanced was IIT-JEE until 2012). */
@@ -37,12 +38,26 @@ const yearRange = (exam: string, year: number) => db.questions.where(INDEX).betw
 // One maxKey only: IndexedDB rejects a key that holds the same array object twice.
 const examRange = (exam: string) => db.questions.where(INDEX).between([exam, Dexie.minKey], [exam, Dexie.maxKey])
 
+/** Every PYQ of a bank as id + year + chapter, without reading any question. */
+export async function pyqRefs(bank: BankId): Promise<PyqRef[]> {
+  const { complete, byChapter } = await loadContent()
+  if (!complete) return refsFromIndex(bank)
+  const out: PyqRef[] = []
+  for (const [chapter, parts] of byChapter) for (const { d } of parts) eachPyq(bank, d, (id, year) => out.push({ id, year, chapter }))
+  return out
+}
+
+function eachPyq(bank: BankId, d: ChapterDigest, fn: (id: string, year: number) => void) {
+  const no = BANK_IDS.indexOf(bank) + 1
+  for (let i = 0; i < d.ids.length; i++) if (d.bank[i] === no) fn(d.ids[i], d.year[i])
+}
+
 /**
- * Every PYQ of a bank as id + year + chapter, without reading any question. Works with whole
+ * The same from the index, for the time until all digests are made. Works with whole
  * lists of ids (one per year, one per chapter): walking the index entry by entry takes
  * seconds on an iPad with 17,000 entries.
  */
-export async function pyqRefs(bank: BankId): Promise<PyqRef[]> {
+async function refsFromIndex(bank: BankId): Promise<PyqRef[]> {
   const out: PyqRef[] = []
   const chapterIds = [...new Set([...BASE_CHAPTERS.map((c) => c.id), ...(await db.chapters.toCollection().primaryKeys())])]
   const byChapter = await Promise.all(chapterIds.map((c) => db.questions.where('chapter').equals(c).primaryKeys()))
@@ -67,15 +82,13 @@ async function yearSpan(exam: string): Promise<{ from: number; to: number }> {
   return first && last ? { from: first.source!.year!, to: last.source!.year! } : { from: 1, to: 0 }
 }
 
-/** For the Home cards: ids and first/last year of a bank. */
-export async function pyqSummary(bank: BankId): Promise<{ ids: string[]; from: number; to: number }> {
-  const parts = await Promise.all(BANKS[bank].exams.map(async (exam) => ({ ids: await examRange(exam).primaryKeys(), ...(await yearSpan(exam)) })))
-  const used = parts.filter((p) => p.ids.length)
-  return { ids: used.flatMap((p) => p.ids), from: Math.min(...used.map((p) => p.from)), to: Math.max(...used.map((p) => p.to)) }
-}
-
+/** One chapter's PYQs. RA sir's problems lie in the same chapter by the hundred, with drawings: they aren't read. */
 export async function pyqByChapter(bank: BankId, chapter: string): Promise<QuestionRow[]> {
-  return (await db.questions.where('chapter').equals(chapter).toArray()).filter((q) => bankOf(q.source) === bank)
+  const parts = (await loadContent()).byChapter.get(chapter) ?? []
+  const rows = parts.some((p) => isDrillPack(p.pack))
+    ? (await Promise.all(parts.filter((p) => p.d.bank.some((b) => b)).map((p) => db.questions.where('packId').equals(p.pack).toArray()))).flat().filter((q) => q.chapter === chapter)
+    : await db.questions.where('chapter').equals(chapter).toArray()
+  return rows.filter((q) => bankOf(q.source) === bank)
 }
 
 export async function pyqByYear(bank: BankId, year: number): Promise<QuestionRow[]> {
@@ -205,6 +218,13 @@ export interface PyqSet {
   ids: string[]
   at: number
 }
+
+/** The rows the list has already read: a tapped question is on the screen at once. */
+let atHand = new Map<string, Question>()
+export function keepAtHand(list: Question[]) {
+  atHand = new Map(list.map((q) => [q.id, q]))
+}
+export const questionAtHand = (id: string | undefined) => (id ? atHand.get(id) : undefined)
 
 const KEY = 'kagaku:pyq-set'
 

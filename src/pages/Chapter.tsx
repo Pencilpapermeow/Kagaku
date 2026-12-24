@@ -5,12 +5,11 @@ import { BookOpen, Brain, EyeOff, Eye, Landmark, ListChecks, NotebookPen, PenLin
 import { db, newNoteUid, type RememberRow } from '../db/db'
 import { useChapter, useChapterStats } from '../db/queries'
 import { getSubject } from '../content/syllabus'
-import { FORMAT_LABEL, type QuestionFormat } from '../content/schema'
-import { factsOf, generateFrom, LEVEL_NAME, clampLevel } from '../engine/generate'
+import { FORMATS, FORMAT_LABEL, type QuestionFormat } from '../content/schema'
+import { LEVEL_NAME, clampLevel } from '../engine/generate'
 import { levelKey } from '../engine/adaptive'
 import { useSettings } from '../db/settings'
-import { makeRng } from '../engine/rng'
-import { Button, Chip, Empty, Tabs, TopBar, cx, toast } from '../ui/kit'
+import { Button, Chip, Empty, Tabs, TopBar, Waiting, cx, toast } from '../ui/kit'
 import { MathBlock, MediaImage, Rich } from '../ui/content'
 import { SUBJECT_COLOR } from './Home'
 import { GaltiList } from './Notebooks'
@@ -19,9 +18,9 @@ import { InkCard } from '../ink/InkCard'
 import { ChapterNotes } from '../notes/NoteList'
 import { Families, useFamilies } from '../ask/Family'
 import { Drills, useDrills } from './Drills'
-import { drillPack } from '../engine/drill'
+import { chapterParts, isDrillPack } from '../engine/digest'
 import { FAMILY_PACK } from '../ask/family'
-import { BANK_IDS, BANKS, bankOf, type BankId } from '../engine/pyq'
+import { BANK_IDS, BANKS, type BankId } from '../engine/pyq'
 
 type Tab = 'remember' | 'practice' | 'galti' | 'notes'
 
@@ -66,8 +65,9 @@ function RememberTab({ chapter, family }: { chapter: string; family?: string }) 
     for (const r of items ?? []) m.set(r.topic ?? '', [...(m.get(r.topic ?? '') ?? []), r])
     return [...m.entries()]
   }, [items])
-  if (!items || !families || !drills) return null
-  if (!items.length && !families.rows.length && !drills.length)
+  // From top to bottom, each part as soon as it is there.
+  if (!drills) return <Waiting />
+  if (items && !items.length && families && !families.rows.length && !drills.length)
     return (
       <Empty icon={<BookOpen />} title="Nothing to remember here yet">
         Solve a question and tap "Ask Claude": its cards and practice problems will appear here.
@@ -76,8 +76,9 @@ function RememberTab({ chapter, family }: { chapter: string; family?: string }) 
   return (
     <div className="remember">
       {drills.length > 0 && <Drills chapter={chapter} topics={drills} />}
-      {families.rows.length > 0 && <Families data={families} open={family} />}
-      {items.length > 0 && (
+      {families && families.rows.length > 0 && <Families data={families} open={family} />}
+      {(!items || !families) && <Waiting rows={3} />}
+      {!!items?.length && (
         <div className="remember-bar">
           <Button variant={hide ? 'primary' : 'soft'} icon={hide ? <EyeOff size={18} /> : <Eye size={18} />} onClick={() => setHide(!hide)}>
             {hide ? 'Self-test on: tap to reveal' : 'Self-test mode'}
@@ -203,28 +204,27 @@ export function RememberCard({ r, hide }: { r: RememberRow; hide: boolean }) {
 function PracticeTab({ chapter }: { chapter: string }) {
   const nav = useNavigate()
   const data = useLive(`practice:${chapter}`, async () => {
-    const [qs, rem, galti] = await Promise.all([
-      db.questions.where('chapter').equals(chapter).toArray(),
-      db.remember.where('chapter').equals(chapter).toArray(),
-      db.galti.where('chapter').equals(chapter).filter((g) => g.status === 'active').count(),
-    ])
-    const children = qs.filter((q) => q.packId === FAMILY_PACK || q.packId === drillPack(chapter)).length
-    const facts = rem.reduce((n, r) => n + factsOf(r).length, 0)
-    // One sample question per fact (random level 1–4), just to know which formats come up.
-    const gen = rem.flatMap((r) => generateFrom(r, makeRng(1), 1, 4))
+    const [parts, galti] = await Promise.all([chapterParts(chapter), db.galti.where('chapter').equals(chapter).filter((g) => g.status === 'active').count()])
+    let children = 0
+    let questions = 0
+    let facts = 0
     const formats = new Map<QuestionFormat, number>()
-    for (const q of [...qs, ...gen]) formats.set(q.format, (formats.get(q.format) ?? 0) + 1)
     const pyq: Record<BankId, number> = { ja: 0, jm: 0 }
-    for (const q of qs) {
-      const b = bankOf(q.source)
-      if (b) pyq[b]++
+    const add = (f: QuestionFormat, n: number) => formats.set(f, (formats.get(f) ?? 0) + n)
+    for (const { pack, d } of parts) {
+      if (pack === FAMILY_PACK || isDrillPack(pack)) children += d.ids.length
+      else questions += d.ids.length
+      facts += d.facts
+      d.format.forEach((f) => add(FORMATS[f], 1))
+      for (const [f, n] of Object.entries(d.made)) add(f as QuestionFormat, n)
+      for (const b of d.bank) if (b) pyq[BANK_IDS[b - 1]]++
     }
-    return { questions: qs.length - children, pyq, facts, children, generated: facts + children, galti, formats: [...formats.entries()] }
+    return { questions, pyq, facts, children, generated: facts + children, galti, formats: [...formats.entries()] }
   })
   const settings = useSettings()
   const level = clampLevel(settings.practiceLevels?.[levelKey([chapter])] ?? 1)
   const go = (m: string, f?: string) => nav(`/practice?c=${encodeURIComponent(chapter)}&m=${m}${f ? `&f=${f}` : ''}`)
-  if (!data) return null
+  if (!data) return <Waiting />
   if (!data.questions && !data.generated)
     return (
       <Empty icon={<ListChecks />} title="No questions yet">

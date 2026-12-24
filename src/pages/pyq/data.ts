@@ -1,15 +1,17 @@
 // Live data for the PYQ Bank screens.
 
 import { db } from '../../db/db'
-import { keep, useLive } from '../../db/live'
-import { BANK_IDS, pyqRefs, pyqSummary, statusFrom, type BankId, type PyqRef, type PyqStatus } from '../../engine/pyq'
+import { NOT_YET, useLive } from '../../db/live'
+import { loadAnswers } from '../../engine/answers'
+import { loadContent } from '../../engine/digest'
+import { BANK_IDS, pyqRefs, type BankId, type PyqRef, type PyqStatus } from '../../engine/pyq'
 
 export function usePyqRefs(bank: BankId): PyqRef[] | undefined {
   return useLive(`pyq-refs:${bank}`, () => pyqRefs(bank))
 }
 
 export function usePyqStatus(): Map<string, PyqStatus> | undefined {
-  return useLive('pyq-status', async () => statusFrom(await db.attempts.toArray()))
+  return useLive('pyq-status', async () => (await loadAnswers()).status)
 }
 
 export function useSaved(): Set<string> | undefined {
@@ -27,23 +29,16 @@ export function usePyqTotals(): Record<BankId, PyqTotal> | undefined {
   return useLive(
     'pyq-totals',
     async () => {
-      const [status, ...banks] = await Promise.all([db.attempts.toArray().then(statusFrom), ...BANK_IDS.map(pyqSummary)])
+      const [{ status }, { complete }] = await Promise.all([loadAnswers(), loadContent()])
+      if (!complete) return NOT_YET
       const out = {} as Record<BankId, PyqTotal>
-      BANK_IDS.forEach((b, i) => {
-        const { ids, from, to } = banks[i]
-        out[b] = { total: ids.length, done: status.size ? ids.filter((id) => status.has(id)).length : 0, from, to }
-      })
+      for (const b of BANK_IDS) {
+        const refs = await pyqRefs(b)
+        const years = refs.map((r) => r.year)
+        out[b] = { total: refs.length, done: refs.filter((r) => status.has(r.id)).length, from: years.reduce((a, y) => Math.min(a, y), Infinity), to: years.reduce((a, y) => Math.max(a, y), -Infinity) }
+      }
       return out
     },
     { persist: true },
   )
-}
-
-let warmed = false
-/** Home calls this once it is on screen, so the first tap on a bank opens at once. */
-export async function warmPyqBanks() {
-  if (warmed) return
-  warmed = true
-  for (const b of BANK_IDS) keep(`pyq-refs:${b}`, await pyqRefs(b))
-  keep('pyq-status', statusFrom(await db.attempts.toArray()))
 }

@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { useLiveQuery } from 'dexie-react-hooks'
+import { useLiveQuery } from '../db/live'
 import { Bookmark, BookmarkCheck, Flag, Flame, PartyPopper, RotateCcw, ShieldCheck, Swords, X } from 'lucide-react'
+import { noteTrouble, withStorage } from '../db/health'
 import { db, GALTI_REASONS, GALTI_REASON_LABEL, type GaltiReason } from '../db/db'
 import { getSetting, setSetting, useSettings } from '../db/settings'
 import { useChapters } from '../db/queries'
@@ -19,7 +20,7 @@ import { reportQuestion } from '../engine/verify'
 import { isTrusted } from '../engine/review'
 import { AnswerInput } from '../ui/answer'
 import { hasSolution, QuestionStem, Rich, SolutionBody } from '../ui/content'
-import { Bar, Button, Chip, Empty, Stat, cx, formatDuration, toast } from '../ui/kit'
+import { Bar, Button, Chip, Empty, Stat, Waiting, cx, formatDuration, goBack, toast } from '../ui/kit'
 import { VerifySheet } from '../ui/VerifySheet'
 import { AskCard, TagPill } from '../ask/AskCard'
 import { openRivals } from '../ask/Family'
@@ -48,6 +49,7 @@ export function PracticePage() {
   const lvKey = levelKey(chapterIds)
   const [seed, setSeed] = useState(randomSeed)
   const [slots, setSlots] = useState<Slot[]>()
+  const [failed, setFailed] = useState(false)
   const [i, setI] = useState(0)
   const [q, setQ] = useState<Question>()
   const [response, setResponse] = useState<Response>()
@@ -64,7 +66,7 @@ export function PracticePage() {
 
   useEffect(() => {
     let alive = true
-    Promise.all([buildSlots({ chapters: chapterIds, mode, parent, topic, format, size: settings.practiceSize, seed }), getSetting('practiceLevels')]).then(([list, levels]) => {
+    withStorage(() => Promise.all([buildSlots({ chapters: chapterIds, mode, parent, topic, format, size: settings.practiceSize, seed }), getSetting('practiceLevels')])).then(([list, levels]) => {
       if (!alive) return
       const level = clampLevel(levels?.[lvKey] ?? 1)
       rng.current = makeRng(seed ^ 0x9e3779b9)
@@ -76,6 +78,10 @@ export function PracticePage() {
       setQ(undefined)
       setDone([])
       setCombo(0)
+      setFailed(false)
+    }, (e: unknown) => {
+      noteTrouble('practice', e)
+      if (alive) setFailed(true)
     })
     return () => {
       alive = false
@@ -139,18 +145,32 @@ export function PracticePage() {
         return [...list.slice(0, at), { type: 'question', q: { ...q, tags: [...q.tags, 'repeat'] } }, ...list.slice(at)]
       })
     }
-    const { graduated } = await recordAttempt({ q, qid: q.id, verdict: v, response, mode: mode === 'mistakes' ? 'galti' : 'practice', timeMs })
+    const { graduated } = await withStorage(() => recordAttempt({ q, qid: q.id, verdict: v, response, mode: mode === 'mistakes' ? 'galti' : 'practice', timeMs }))
     if (graduated) toast('🎓 Graduated from the Galti Notebook!')
   }, [q, response, verdict, mode, slots, i, lv, lvKey])
 
   const next = () => setI((x) => x + 1)
   const chapterName = useMemo(() => new Map(chapters.map((c) => [c.id, c.name])), [chapters])
 
-  if (!slots) return <div className="practice loading" />
+  if (!slots)
+    return (
+      <div className="practice loading">
+        <PracticeHeader onClose={() => goBack(nav)} progress={0} total={0} combo={0} />
+        {failed ? (
+          <Empty title="Couldn't read the questions">
+            <Button variant="primary" onClick={() => setSeed(randomSeed())}>
+              Try again
+            </Button>
+          </Empty>
+        ) : (
+          <Waiting />
+        )}
+      </div>
+    )
   if (!slots.length)
     return (
       <div className="practice">
-        <PracticeHeader onClose={() => nav(-1)} progress={0} total={0} combo={0} />
+        <PracticeHeader onClose={() => goBack(nav)} progress={0} total={0} combo={0} />
         <Empty title="Nothing to practise here">{mode === 'mistakes' ? 'No active mistakes — wonderful.' : 'Add content packs from the Update Center first.'}</Empty>
       </div>
     )
@@ -162,11 +182,16 @@ export function PracticePage() {
         peak={hasFacts ? peak : undefined}
         onAgain={() => setSeed(randomSeed())}
         onMistakes={() => nav('/practice?m=mistakes' + (chapterIds ? `&c=${chapterIds.join(',')}` : ''))}
-        onExit={() => nav(-1)}
+        onExit={() => goBack(nav)}
         parent={mode === 'family' ? parent : undefined}
       />
     )
-  if (!q || shownSlot.current !== slots[i]) return <div className="practice loading" />
+  if (!q || shownSlot.current !== slots[i])
+    return (
+      <div className="practice loading">
+        <Waiting />
+      </div>
+    )
 
   const empty = isEmpty(response)
   const generated = q.tags.includes('generated')
@@ -174,7 +199,7 @@ export function PracticePage() {
   return (
     <div className="practice">
       <PracticeHeader
-        onClose={() => (done.length && !window.confirm('Leave this practice session?') ? null : nav(-1))}
+        onClose={() => (done.length && !window.confirm('Leave this practice session?') ? null : goBack(nav))}
         progress={i + (verdict ? 1 : 0)}
         total={slots.length}
         combo={combo}

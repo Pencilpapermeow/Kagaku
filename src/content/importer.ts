@@ -5,6 +5,7 @@
 import { unzipSync, zipSync } from 'fflate'
 import { z } from 'zod'
 import { db, type MediaRow, type PackRow, type QuestionRow } from '../db/db'
+import { digestOf, touchContent } from '../engine/digest'
 import { canonicalJson, sha256Hex } from './hash'
 import { zPack, type Pack, type Question, type Remember, type Passage, type Paper } from './schema'
 import { BASE_CHAPTERS, mergeChapters, resolveChapterId, subjectOf, type Chapter } from './syllabus'
@@ -323,7 +324,7 @@ export async function preparePack(src: PackSource, opts: { knownChapters?: Chapt
   }
 }
 
-const CONTENT = () => [db.questions, db.remember, db.passages, db.papers, db.chapters, db.media, db.packs, db.packSources]
+const CONTENT = () => [db.questions, db.remember, db.passages, db.papers, db.chapters, db.media, db.packs, db.packSources, db.digests, db.kv]
 
 /** Packs he adds himself travel to his other device through device sync (not the demo). */
 export function isOwnPack(row: Pick<PackRow, 'id' | 'via'>): boolean {
@@ -345,6 +346,7 @@ export async function removePack(packId: string) {
     await removePackRows(packId)
     await db.packs.delete(packId)
     await db.packSources.delete(packId)
+    await touchContent([packId])
   })
 }
 
@@ -375,8 +377,12 @@ export async function commitPack(p: PreparedPack, via: PackRow['via']): Promise<
     chapters: [...new Set([...p.questions, ...p.remember].map((x) => x.chapter))],
     counts: { questions: p.questions.length, remember: p.remember.length, passages: p.passages.length, papers: p.papers.length, media: p.media.size },
   }
+  const digest = digestOf(packId, row.importedAt, p.questions, p.remember)
   await db.transaction('rw', CONTENT(), async () => {
     await removePackRows(packId)
+    // Questions that came with another pack until now: that pack's digest is out of date.
+    const moved = [...(await db.questions.bulkGet(p.questions.map((q) => q.id))), ...(await db.remember.bulkGet(p.remember.map((r) => r.id)))]
+    const others = [...new Set(moved.flatMap((x) => (x ? [x.packId] : [])))]
     const old = await db.media.bulkGet([...p.media.keys()])
     const mediaRows: MediaRow[] = [...p.media.entries()].map(([hash, m], i) => ({
       hash,
@@ -392,6 +398,8 @@ export async function commitPack(p: PreparedPack, via: PackRow['via']): Promise<
     await db.papers.bulkPut(p.papers.map((x) => ({ ...x, packId })))
     await db.chapters.bulkPut(p.chapters.map((x) => ({ ...x, packId })))
     await db.packs.put(row)
+    await touchContent(others)
+    await db.digests.put(digest)
     if (isOwnPack(row)) {
       const zip = packSourceZip(p.source)
       await db.packSources.put({ id: packId, blob: new Blob([zip as BlobPart], { type: 'application/zip' }), bytes: zip.byteLength, at: row.importedAt })

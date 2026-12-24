@@ -2,7 +2,7 @@
 // with the answer revealed. Tick it, fix the key, or report a transcription problem.
 
 import { useEffect, useState } from 'react'
-import { useLiveQuery } from 'dexie-react-hooks'
+import { useLiveQuery } from '../db/live'
 import { AlertTriangle, CheckCircle2, Flag, PartyPopper, SkipForward, Wrench } from 'lucide-react'
 import { useChapters } from '../db/queries'
 import { FORMAT_LABEL } from '../content/schema'
@@ -11,7 +11,7 @@ import { reportQuestion } from '../engine/verify'
 import { withFix } from '../engine/session'
 import { AnswerInput } from '../ui/answer'
 import { hasSolution, QuestionStem, SolutionBody } from '../ui/content'
-import { Bar, Button, Chip, Empty, TopBar, toast } from '../ui/kit'
+import { Bar, Button, Chip, Empty, TopBar, Waiting, toast } from '../ui/kit'
 import { VerifySheet } from '../ui/VerifySheet'
 import { RememberCard } from './Chapter'
 
@@ -62,7 +62,9 @@ export function ReviewPage() {
           Everything new
         </Chip>
       </div>
-      {!queue ? null : !item ? (
+      {!queue ? (
+        <Waiting />
+      ) : !item ? (
         <Empty icon={<PartyPopper />} title={filter === 'care' ? 'Nothing needs special care' : 'All caught up'}>
           {filter === 'care' && total > 0 ? 'Switch to "Everything new" to tick the rest.' : 'Every item has your tick.'}
         </Empty>

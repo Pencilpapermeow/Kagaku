@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { useLiveQuery } from 'dexie-react-hooks'
+import { useLiveQuery } from '../db/live'
 import { ChevronLeft, Eraser, Hand, Highlighter, MoreHorizontal, PenLine, Plus, Redo2, Trash2, Undo2 } from 'lucide-react'
 import { db } from '../db/db'
 import { setSetting, useSettings } from '../db/settings'
@@ -31,7 +31,7 @@ import {
   type InkPaper,
   type InkStroke,
 } from '../ink/types'
-import { Button, Chip, Sheet, cx, toast } from '../ui/kit'
+import { Button, Chip, Sheet, cx, toast, Waiting, goBack } from '../ui/kit'
 
 type Tool = 'pen' | 'hl' | 'eraser' | 'hand'
 type Snapshot = Pick<InkNoteRow, 'strokes' | 'height'>
@@ -48,12 +48,12 @@ export function InkEditorPage() {
   const { id = '' } = useParams()
   const row = useLiveQuery(() => db.ink.get(id).then((r) => r ?? null), [id])
   const nav = useNavigate()
-  if (row === undefined) return null
+  if (row === undefined) return <Waiting />
   if (row === null)
     return (
       <div className="ink-missing">
         <p>This card no longer exists.</p>
-        <Button variant="primary" onClick={() => nav(-1)}>
+        <Button variant="primary" onClick={() => goBack(nav)}>
           Go back
         </Button>
       </div>

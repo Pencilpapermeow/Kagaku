@@ -1,11 +1,13 @@
 // Builds practice sessions and test question lists from what is stored.
 
-import { db, type AttemptRow, type GaltiRow, type QMetaRow, type QuestionRow } from '../db/db'
-import type { Question, QuestionFormat } from '../content/schema'
+import { db, type GaltiRow, type QMetaRow } from '../db/db'
+import { FORMATS, type Question, type QuestionFormat } from '../content/schema'
 import { factsOf, generateFrom, generateOne, isGeneratedId, LEVELS, parseGeneratedId } from './generate'
 import type { ProblemPool, Slot } from './adaptive'
 import { FAMILY_PACK, familyProblems } from '../ask/family'
-import { isDrill, nextDrill } from './drill'
+import { loadAnswers, type Answers } from './answers'
+import { chapterParts, fillDigests, isDrillPack, loadContent } from './digest'
+import { isDrillId, nextDrill } from './drill'
 import { makeRng, shuffle, type Rng } from './rng'
 
 export type PracticeMode = 'mixed' | 'questions' | 'generated' | 'mistakes' | 'bookmarks' | 'doubtful' | 'family' | 'drill'
@@ -43,11 +45,48 @@ export async function questionsByIds(ids: string[], galti?: Map<string, GaltiRow
   return out
 }
 
-/** Reading the whole log once is far faster than looking up hundreds of ids one by one. */
-async function attemptsOf(ids: string[]): Promise<AttemptRow[]> {
-  if (ids.length < 40) return db.attempts.where('qid').anyOf(ids).toArray()
-  const wanted = new Set(ids)
-  return (await db.attempts.toArray()).filter((a) => wanted.has(a.qid))
+interface Candidate {
+  id: string
+  format: QuestionFormat
+  chapter: string
+  family: boolean
+  drill: boolean
+}
+
+/** Every stored question of these chapters (all: undefined), in short: only the chosen ones are read. */
+async function candidates(chapters: string[] | undefined): Promise<Candidate[]> {
+  if (!chapters && !(await loadContent()).complete) await fillDigests()
+  const list = chapters ?? [...(await loadContent()).byChapter.keys()]
+  const parts = await Promise.all(list.map(chapterParts))
+  return parts.flatMap((ps, i) =>
+    ps.flatMap(({ pack, d }) => {
+      const family = pack === FAMILY_PACK
+      const drill = isDrillPack(pack)
+      return d.ids.map((id, k) => ({ id, format: FORMATS[d.format[k]], chapter: list[i], family, drill }))
+    }),
+  )
+}
+
+/** One reading each instead of one per question. */
+async function activeGalti(): Promise<Set<string>> {
+  return new Set((await db.galti.where('status').equals('active').toArray()).map((g) => g.qid))
+}
+
+const WEEK = 7 * 864e5
+/** Prefer what he hasn't seen and what he got wrong; what was right this week can wait. */
+function weigh(id: string, rng: Rng, a: Pick<Answers, 'seen' | 'lastRight'>, galti: Set<string>): number {
+  let s = rng()
+  if (!a.seen.has(id)) s += 1
+  if (galti.has(id)) s += 0.7
+  if ((a.lastRight.get(id) ?? 0) > Date.now() - WEEK) s -= 0.5
+  return s
+}
+
+/** The questions of these ids that are on this device, with his key corrections. */
+async function readFixed(ids: string[]): Promise<Map<string, Question>> {
+  const [qs, metas] = await Promise.all([db.questions.bulkGet(ids), db.qmeta.where('qid').anyOf(ids).toArray()])
+  const fix = new Map(metas.map((m) => [m.qid, m]))
+  return new Map(qs.flatMap((q) => (q ? [[q.id, withFix(q, fix.get(q.id))] as const] : [])))
 }
 
 export async function buildPractice(p: SessionParams): Promise<Question[]> {
@@ -55,54 +94,47 @@ export async function buildPractice(p: SessionParams): Promise<Question[]> {
   if (p.mode === 'family') return p.parent ? familyProblems(p.parent) : []
   if (p.mode === 'drill') return p.chapters?.length ? nextDrill(p.chapters[0], p.topic, p.size) : []
   const rng = makeRng(p.seed)
-  let pool: Question[] = []
+  // Either the question itself or only its id: those are read once chosen.
+  let pool: { id: string; format: QuestionFormat; q?: Question }[] = []
+  const whole = (list: Question[]) => list.map((q) => ({ id: q.id, format: q.format, q }))
   const inChapters = <T extends { chapter: string }>(x: T) => !p.chapters || p.chapters.includes(x.chapter)
 
   if (p.mode === 'mistakes') {
     const rows = (await db.galti.where('status').equals('active').toArray()).filter(inChapters)
-    pool = await questionsByIds(
-      rows.map((r) => r.qid),
-      new Map(rows.map((r) => [r.qid, r])),
+    pool = whole(
+      await questionsByIds(
+        rows.map((r) => r.qid),
+        new Map(rows.map((r) => [r.qid, r])),
+      ),
     )
   } else if (p.mode === 'bookmarks') {
     const rows = (await db.bookmarks.toArray()).filter(inChapters)
     const galti = new Map((await db.galti.bulkGet(rows.map((r) => r.qid))).filter(Boolean).map((g) => [g!.qid, g!]))
-    pool = await questionsByIds(
-      rows.map((r) => r.qid),
-      galti,
+    pool = whole(
+      await questionsByIds(
+        rows.map((r) => r.qid),
+        galti,
+      ),
     )
   } else if (p.mode === 'doubtful') {
     const rows = await db.qmeta.where('keyStatus').equals('doubtful').toArray()
-    pool = (await questionsByIds(rows.map((r) => r.qid))).filter(inChapters)
+    pool = whole((await questionsByIds(rows.map((r) => r.qid))).filter(inChapters))
   } else {
-    if (p.mode !== 'generated') pool = p.chapters ? await db.questions.where('chapter').anyOf(p.chapters).toArray() : await db.questions.toArray()
-    if (p.mode === 'questions') pool = pool.filter((q) => (q as QuestionRow).packId !== FAMILY_PACK && !isDrill(q))
-    if (p.mode !== 'questions') pool = pool.concat(await generatedFor(p.chapters, rng))
+    if (p.mode !== 'generated') pool = (await candidates(p.chapters)).filter((c) => p.mode !== 'questions' || (!c.family && !c.drill))
+    if (p.mode !== 'questions') pool = pool.concat(whole(await generatedFor(p.chapters, rng)))
   }
   if (p.format) pool = pool.filter((q) => q.format === p.format)
   if (!pool.length) return []
 
-  // Prefer what he hasn't seen and what he got wrong; then mix the order.
-  const ids = pool.map((q) => q.id)
-  const [galti, metas, attempts] = await Promise.all([
-    db.galti.bulkGet(ids),
-    db.qmeta.bulkGet(ids),
-    attemptsOf(ids),
-  ])
-  const seen = new Set(attempts.map((a) => a.qid))
-  const lastRight = new Map<string, number>()
-  for (const a of attempts) if (a.correct) lastRight.set(a.qid, Math.max(lastRight.get(a.qid) ?? 0, a.at))
-  const weekAgo = Date.now() - 7 * 864e5
-  const scored = pool.map((q, i) => {
-    let s = rng()
-    if (!seen.has(q.id)) s += 1
-    if (galti[i]?.status === 'active') s += 0.7
-    if ((lastRight.get(q.id) ?? 0) > weekAgo) s -= 0.5
-    return { q: withFix(q, metas[i]), s }
-  })
-  scored.sort((a, b) => b.s - a.s)
+  const [answers, galti] = await Promise.all([loadAnswers(), activeGalti()])
+  const chosen = pool
+    .map((x) => ({ x, s: weigh(x.id, rng, answers, galti) }))
+    .sort((a, b) => b.s - a.s)
+    .slice(0, p.size)
+    .map(({ x }) => x)
+  const read = await readFixed(chosen.map((x) => x.id))
   return shuffle(
-    scored.slice(0, p.size).map((x) => x.q),
+    chosen.flatMap((x) => read.get(x.id) ?? x.q ?? []),
     rng,
   )
 }
@@ -116,16 +148,22 @@ export async function buildSlots(p: SessionParams): Promise<Slot[]> {
   if (p.mode !== 'mixed' && p.mode !== 'generated') return (await buildPractice(p)).map((q) => ({ type: 'question', q }))
 
   const rng = makeRng(p.seed)
-  const rows = p.mode === 'generated' ? (await Promise.all([db.questions.where('packId').equals(FAMILY_PACK).toArray(), db.questions.where('packId').startsWith('drill-').toArray()])).flat() : p.chapters ? await db.questions.where('chapter').anyOf(p.chapters).toArray() : await db.questions.toArray()
   // Problems from his solved questions wait in a pool: which one comes depends on the level by then.
   const pool: ProblemPool = { left: [] }
-  const inPool = (q: Question) => q.tags.includes('family') || isDrill(q)
-  let stored: Question[] = rows.filter((q) => (!p.chapters || p.chapters.includes(q.chapter)) && (!p.format || q.format === p.format))
+  const [answers, galti] = await Promise.all([loadAnswers(), activeGalti()])
+  let stored = (await candidates(p.chapters)).filter((c) => (!p.format || c.format === p.format) && (p.mode === 'mixed' || c.family || c.drill))
   // There are hundreds of sir's problems: in a mixed session they take at most a third of the places.
-  if (p.mode === 'mixed') {
-    const drills = stored.filter(isDrill)
-    const few = new Set(shuffle(drills, rng).slice(0, Math.ceil(p.size / 3)))
-    if (drills.length > few.size) stored = stored.filter((q) => !isDrill(q) || few.has(q))
+  const drills = stored.filter((c) => c.drill)
+  const places = p.mode === 'mixed' ? Math.ceil(p.size / 3) : p.size * 2
+  if (drills.length > places) {
+    const few = new Set(
+      drills
+        .map((c) => ({ c, s: weigh(c.id, rng, answers, galti) }))
+        .sort((a, b) => b.s - a.s)
+        .slice(0, places)
+        .map((x) => x.c),
+    )
+    stored = stored.filter((c) => !c.drill || few.has(c))
   }
   const items = p.chapters ? await db.remember.where('chapter').anyOf(p.chapters).toArray() : await db.remember.toArray()
   let facts = items.flatMap(factsOf)
@@ -137,52 +175,45 @@ export async function buildSlots(p: SessionParams): Promise<Slot[]> {
 
   // What he has done with each fact before: seen? wrong and still in Galti? right recently?
   const factKey = (rid: string, rows: number[]) => `${rid}#${rows.length ? rows[0] : 't'}`
-  const genAttempts = await db.attempts.where('qid').startsWith('g:').toArray()
   const seenFacts = new Set<string>()
   const lastRightFact = new Map<string, number>()
-  for (const a of genAttempts) {
-    const info = parseGeneratedId(a.qid)
+  for (const id of answers.seen) {
+    const info = isGeneratedId(id) ? parseGeneratedId(id) : undefined
     if (!info) continue
+    const right = answers.lastRight.get(id) ?? 0
     for (const k of info.rows.length ? info.rows.map((row) => factKey(info.rid, [row])) : [factKey(info.rid, [])]) {
       seenFacts.add(k)
-      if (a.correct) lastRightFact.set(k, Math.max(lastRightFact.get(k) ?? 0, a.at))
+      if (right) lastRightFact.set(k, Math.max(lastRightFact.get(k) ?? 0, right))
     }
   }
   const galtiFacts = new Set<string>()
-  for (const g of await db.galti.where('status').equals('active').toArray()) {
-    const info = isGeneratedId(g.qid) ? parseGeneratedId(g.qid) : undefined
+  for (const qid of galti) {
+    const info = isGeneratedId(qid) ? parseGeneratedId(qid) : undefined
     if (info) for (const k of info.rows.length ? info.rows.map((row) => factKey(info.rid, [row])) : [factKey(info.rid, [])]) galtiFacts.add(k)
   }
 
-  const ids = stored.map((q) => q.id)
-  const [galti, metas, attempts] = await Promise.all([db.galti.bulkGet(ids), db.qmeta.bulkGet(ids), attemptsOf(ids)])
-  const seen = new Set(attempts.map((a) => a.qid))
-  const lastRight = new Map<string, number>()
-  for (const a of attempts) if (a.correct) lastRight.set(a.qid, Math.max(lastRight.get(a.qid) ?? 0, a.at))
-  const weekAgo = Date.now() - 7 * 864e5
-
-  const scored: { slot: Slot; s: number; own?: Question }[] = [
-    ...stored.map((q, i) => {
-      let s = rng()
-      if (!seen.has(q.id)) s += 1
-      if (galti[i]?.status === 'active') s += 0.7
-      if ((lastRight.get(q.id) ?? 0) > weekAgo) s -= 0.5
-      const own = withFix(q, metas[i])
-      return { slot: (inPool(q) ? { type: 'problem', pool } : { type: 'question', q: own }) as Slot, s, own }
-    }),
+  const scored: { s: number; own?: Candidate; fact?: (typeof facts)[number] }[] = [
+    ...stored.map((c) => ({ s: weigh(c.id, rng, answers, galti), own: c })),
     ...facts.map((f) => {
       const k = factKey(f.r.id, f.rows)
       let s = rng()
       if (!seenFacts.has(k)) s += 1
       if (galtiFacts.has(k)) s += 0.7
-      if ((lastRightFact.get(k) ?? 0) > weekAgo) s -= 0.5
-      return { slot: { type: 'fact', r: f.r, rows: f.rows } as Slot, s }
+      if ((lastRightFact.get(k) ?? 0) > Date.now() - WEEK) s -= 0.5
+      return { s, fact: f }
     }),
   ]
   scored.sort((a, b) => b.s - a.s)
-  pool.left = scored.filter((x) => x.slot.type === 'problem').map((x) => x.own!)
+  const chosen = scored.slice(0, p.size)
+  const problems = scored.flatMap((x) => (x.own && (x.own.family || x.own.drill) ? [x.own.id] : []))
+  const read = await readFixed([...new Set([...problems, ...chosen.flatMap((x) => (x.own ? [x.own.id] : []))])])
+  pool.left = problems.flatMap((id) => read.get(id) ?? [])
   return shuffle(
-    scored.slice(0, p.size).map((x) => x.slot),
+    chosen.flatMap((x): Slot[] => {
+      if (x.fact) return [{ type: 'fact', r: x.fact.r, rows: x.fact.rows }]
+      const q = read.get(x.own!.id)
+      return !q ? [] : x.own!.family || x.own!.drill ? [{ type: 'problem', pool }] : [{ type: 'question', q }]
+    }),
     rng,
   )
 }
@@ -198,16 +229,16 @@ export interface CustomTestParams {
 /** Picks questions for "Create your own test", spread evenly over the chosen chapters. */
 export async function pickTestQuestions(p: CustomTestParams): Promise<Question[]> {
   const rng = makeRng(p.seed)
-  const byChapter = new Map<string, Question[]>()
-  const stored: Question[] = (await db.questions.where('chapter').anyOf(p.chapters).toArray()).filter((q) => p.includeGenerated || !isDrill(q))
-  const all = p.includeGenerated ? stored.concat(await generatedFor(p.chapters, rng)) : stored
+  const byChapter = new Map<string, { id: string; format: QuestionFormat; chapter: string; q?: Question }[]>()
+  const all: { id: string; format: QuestionFormat; chapter: string; q?: Question }[] = (await candidates(p.chapters)).filter((c) => p.includeGenerated || !isDrillId(c.id))
+  if (p.includeGenerated) all.push(...(await generatedFor(p.chapters, rng)).map((q) => ({ id: q.id, format: q.format, chapter: q.chapter, q })))
   for (const q of all) {
     if (p.formats?.length && !p.formats.includes(q.format)) continue
     byChapter.set(q.chapter, [...(byChapter.get(q.chapter) ?? []), q])
   }
   const lists = [...byChapter.values()].map((l) => shuffle(l, rng))
-  const out: Question[] = []
+  const out: typeof all = []
   while (out.length < p.count && lists.some((l) => l.length)) for (const l of lists) if (l.length && out.length < p.count) out.push(l.pop()!)
-  const metas = await db.qmeta.bulkGet(out.map((q) => q.id))
-  return out.map((q, i) => withFix(q, metas[i]))
+  const read = await readFixed(out.map((x) => x.id))
+  return out.flatMap((x) => read.get(x.id) ?? x.q ?? [])
 }

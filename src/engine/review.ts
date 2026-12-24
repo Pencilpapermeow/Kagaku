@@ -3,7 +3,8 @@
 // without his tick.
 
 import { db, type QMetaRow, type QuestionRow, type RememberRow } from '../db/db'
-import { useLive } from '../db/live'
+import { NOT_YET, useLive } from '../db/live'
+import { loadContent } from './digest'
 
 export type ReviewItem = { kind: 'question'; q: QuestionRow; meta?: QMetaRow } | { kind: 'remember'; r: RememberRow; meta?: QMetaRow }
 
@@ -63,9 +64,14 @@ export async function reviewQueue(filter: ReviewFilter, limit = Infinity): Promi
   return out.slice(0, limit)
 }
 
-export async function reviewCounts(): Promise<{ all: number; care: number }> {
-  const { questions, remember } = await waitingIds()
-  return { all: questions.all.length + remember.all.length, care: questions.care.length + remember.care.length }
+export async function reviewCounts(): Promise<{ all: number; care: number } | typeof NOT_YET> {
+  const [{ complete, rows }, metas] = await Promise.all([loadContent(), db.qmeta.toArray()])
+  if (!complete) return NOT_YET
+  const mine = rows.filter((r) => !SKIP_PACKS.includes(r.id))
+  const reviewed = new Set(metas.filter((m) => m.reviewedAt).map((m) => m.qid))
+  let all = mine.reduce((n, r) => n + r.questions + r.rem.length, 0)
+  if (reviewed.size) for (const r of mine) for (const ids of [r.rem, ...Object.values(r.chapters).map((d) => d.ids)]) for (const id of ids) if (reviewed.has(id)) all--
+  return { all, care: mine.reduce((n, r) => n + [...r.careQ, ...r.careR].filter((id) => !reviewed.has(id)).length, 0) }
 }
 
 export function useReviewCounts() {

@@ -1933,8 +1933,12 @@ a.ask-cards {
   background: #fff;
 }
 .note-wait {
+  position: absolute;
+  inset: calc(56px + env(safe-area-inset-top)) 0 auto;
+  z-index: 1;
   padding: 40px;
   text-align: center;
+  pointer-events: none;
 }
 .note-links button {
   width: 100%;
@@ -2646,6 +2650,57 @@ a.ask-cards {
     opacity: 0.6;
   }
 }
+/* Grey rows while something loads. They fade in, so quick answers never flash them. */
+.waiting {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0;
+  opacity: 0;
+  animation: waiting-in 0.3s 0.18s forwards;
+}
+.waiting span {
+  height: 72px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  animation: shimmer 0.9s infinite alternate;
+}
+@keyframes waiting-in {
+  to {
+    opacity: 1;
+  }
+}
+.trouble-list {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 14px;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.guard .row {
+  gap: 10px;
+  justify-content: center;
+  margin: 14px 0;
+}
+.lost {
+  position: fixed;
+  inset: auto 12px calc(16px + var(--safe-b));
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.18);
+}
+.lost span {
+  flex: 1;
+}
+
 @keyframes shimmer {
   to {
     opacity: 0.5;

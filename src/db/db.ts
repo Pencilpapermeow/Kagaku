@@ -10,6 +10,7 @@ import type { PaperFileRow, UserPaperRow } from '../paper/types'
 import type { InkNoteRow } from '../ink/types'
 import type { AskRow, ClaudeSolution, FamilyRow } from '../ask/types'
 import type { NoteDocRow } from '../notes/store'
+import type { DigestRow } from '../engine/digest'
 
 export type Stored<T> = T & { packId: string }
 
@@ -209,9 +210,12 @@ export class KagakuDB extends Dexie {
   noteDocs!: EntityTable<NoteDocRow, 'id'>
   noteFiles!: EntityTable<{ id: string; gz: Uint8Array }, 'id'>
   kv!: EntityTable<KvRow, 'key'>
+  digests!: EntityTable<DigestRow, 'id'>
 
   constructor(name = 'kagaku') {
-    super(name)
+    // Without Dexie's own query cache: it hands out a question that will never be answered (storage cut
+    // off on an iPad) also to those who ask again.
+    super(name, { cache: 'disabled' })
     this.version(1).stores({
       questions: 'id, chapter, packId, format, passage, verified',
       remember: 'id, chapter, packId, kind',
@@ -275,6 +279,8 @@ export class KagakuDB extends Dexie {
       .upgrade((tx) => tx.table('kv').delete('ask-cursor'))
     // v8: his JA notes for reading offline (list and files apart, so the list stays quick).
     this.version(8).stores({ noteDocs: 'id, order, *chapterIds', noteFiles: 'id' })
+    // v9: what is in each pack, in short (engine/digest.ts), so screens never walk through all questions.
+    this.version(9).stores({ digests: 'id' })
   }
 }
 

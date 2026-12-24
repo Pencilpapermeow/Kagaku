@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, KeyRound, Moon, PackagePlus, RefreshCw, Save, Sun, Upload } from 'lucide-react'
+import { Download, KeyRound, Moon, PackagePlus, RefreshCw, Save, Sun, TriangleAlert, Upload } from 'lucide-react'
 import { setSetting, useSettings, type Settings } from '../db/settings'
+import { clearTroubles, troubles } from '../db/health'
 import { downloadBackup, restoreBackup } from '../db/backup'
 import { fetchIndex } from '../content/sync'
 import { Button, Field, TopBar, toast } from '../ui/kit'
@@ -162,6 +163,8 @@ export function SettingsPage() {
 
       <SyncCard />
 
+      <TroubleCard />
+
       <section className="card">
         <h2 className="card-title">
           <KeyRound size={18} /> Gemini (optional)
@@ -190,6 +193,40 @@ function ago(t: number): string {
   if (s < 3600) return `${Math.round(s / 60)} min ago`
   if (s < 86400) return `${Math.round(s / 3600)} h ago`
   return new Date(t).toLocaleString()
+}
+
+/** What went wrong lately, if anything: a screenshot of this helps to find the cause. */
+function TroubleCard() {
+  const [list, setList] = useState(troubles)
+  if (!list.length) return null
+  return (
+    <section className="card" id="troubles">
+      <h2 className="card-title">
+        <TriangleAlert size={18} /> Recent problems
+      </h2>
+      <p className="muted small">The app noted these by itself. If a screen misbehaved, show this list to Claude.</p>
+      <ul className="trouble-list small">
+        {list.slice(0, 8).map((t, i) => (
+          <li key={i}>
+            <span className="muted">
+              {new Date(t.at).toLocaleString()} · {t.where}
+            </span>
+            <br />
+            {t.text}
+          </li>
+        ))}
+      </ul>
+      <Button
+        size="sm"
+        onClick={() => {
+          clearTroubles()
+          setList([])
+        }}
+      >
+        Clear the list
+      </Button>
+    </section>
+  )
 }
 
 function SyncCard() {

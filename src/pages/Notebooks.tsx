@@ -8,11 +8,12 @@ import { useSettings } from '../db/settings'
 import { SUBJECTS, getSubject, subjectOf, type Chapter } from '../content/syllabus'
 import type { Question } from '../content/schema'
 import { sha256Hex } from '../content/hash'
+import { touchContent } from '../engine/digest'
 import { setGaltiReason } from '../engine/progress'
 import { processPhoto } from '../ui/photo'
 import { plainText } from '../ui/rich'
 import { MediaImage, Rich } from '../ui/content'
-import { Bar, Button, Chip, Empty, Field, Sheet, Tabs, TopBar, cx, toast } from '../ui/kit'
+import { Bar, Button, Chip, Empty, Field, Sheet, Tabs, TopBar, Waiting, cx, toast } from '../ui/kit'
 
 type Tab = 'galti' | 'bookmarks' | 'notes' | 'doubtful'
 
@@ -226,7 +227,7 @@ function QuestionList({ kind }: { kind: 'bookmarks' | 'doubtful' }) {
     async () => (kind === 'bookmarks' ? (await db.bookmarks.orderBy('at').reverse().toArray()).map((b) => b.qid) : (await db.qmeta.where('keyStatus').equals('doubtful').toArray()).map((m) => m.qid)),
   )
   const qmap = useQuestionMap(ids ?? [])
-  if (!ids) return null
+  if (!ids) return <Waiting />
   if (!ids.length)
     return kind === 'bookmarks' ? (
       <Empty icon={<Bookmark />} title="No bookmarks">
@@ -286,7 +287,7 @@ function AllNotes() {
     })
     return [...m.entries()].sort((a, b) => b[1].last - a[1].last)
   })
-  if (!notes || !ink) return null
+  if (!notes || !ink) return <Waiting />
   if (!notes.length && !ink.length)
     return (
       <Empty icon={<StickyNote />} title="No notes yet">
@@ -364,6 +365,7 @@ function AddMistakeSheet({ open, onClose, defaultChapter }: { open: boolean; onC
           ? { ...base, format: 'single', options: opts, answer: letters[0] }
           : { ...base, format: 'multiple', options: opts, answer: letters }
     await db.questions.put(q)
+    await touchContent()
     const now = Date.now()
     await db.galti.put({ qid: id, chapter, addedAt: now, lastAt: now, origin: 'manual', reason, streak: 0, wrongCount: 1, status: 'active', note: note.trim() || undefined })
     toast('Added to the Galti Notebook')

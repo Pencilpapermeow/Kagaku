@@ -15,6 +15,7 @@ import {
   filterPyqs,
   groupPyqs,
   isOutOfSyllabus,
+  keepAtHand,
   loadPyqSet,
   pyqByChapter,
   pyqByYear,
@@ -27,7 +28,7 @@ import {
   type StatusFilter,
 } from '../../engine/pyq'
 import { Rich } from '../../ui/content'
-import { Bar, Button, Chip, Empty, Sheet, Tabs, TopBar, cx } from '../../ui/kit'
+import { Bar, Button, Chip, Empty, Sheet, Tabs, TopBar, Waiting, cx } from '../../ui/kit'
 import { usePyqStatus, useSaved } from './data'
 
 const PAGE = 30
@@ -107,7 +108,13 @@ function QuestionList({ bank, chapter, year }: { bank: BankId; chapter?: string;
   const title = filter.group ? `${place} · ${label(filter.group.by, filter.group.value)}` : place
   const backTo = `/pyq/${bank}${chapter ? `?s=${chapter.split('.')[0]}` : '?view=year'}`
 
-  if (!rows || !sorted || !list || !status || !saved) return <TopBar title={place} back={backTo} />
+  if (!rows || !sorted || !list || !status || !saved) 
+    return (
+      <div>
+        <TopBar title={place} back={backTo} />
+        <Waiting rows={6} />
+      </div>
+    )
   if (!rows.length)
     return (
       <div>
@@ -120,6 +127,7 @@ function QuestionList({ bank, chapter, year }: { bank: BankId; chapter?: string;
 
   const start = (ids: string[], at: number, name = title) => {
     savePyqSet({ title: name, ids, at })
+    keepAtHand(rows)
     nav('/pyq/solve')
   }
   const ids = list.map((q) => q.id)

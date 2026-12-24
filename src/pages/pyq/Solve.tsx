@@ -4,20 +4,21 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { useLiveQuery } from 'dexie-react-hooks'
+import { useLiveQuery } from '../../db/live'
 import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Eye, Flag, LayoutGrid, RotateCcw, ShieldCheck, Timer, X } from 'lucide-react'
 import { db } from '../../db/db'
+import { withStorage } from '../../db/health'
 import { useSettings } from '../../db/settings'
 import { useChapter } from '../../db/queries'
 import { FORMAT_LABEL, type Question } from '../../content/schema'
 import { answerInWords, check, isEmpty, type Response, type Verdict } from '../../engine/marking'
-import { loadPyqSet, savePyqSet, type PyqSet } from '../../engine/pyq'
+import { loadPyqSet, questionAtHand, savePyqSet, type PyqSet } from '../../engine/pyq'
 import { recordAttempt } from '../../engine/progress'
 import { withFix } from '../../engine/session'
 import { isTrusted } from '../../engine/review'
 import { AnswerInput } from '../../ui/answer'
 import { hasSolution, QuestionStem, Rich, SolutionBody } from '../../ui/content'
-import { Bar, Button, Empty, Sheet, Stat, cx, formatDuration, toast } from '../../ui/kit'
+import { Bar, Button, Empty, Sheet, Stat, Waiting, cx, formatDuration, goBack, toast } from '../../ui/kit'
 import { VerifySheet } from '../../ui/VerifySheet'
 import { AskAll, AskCard, TagPill } from '../../ask/AskCard'
 import { usePyqStatus } from './data'
@@ -58,7 +59,8 @@ function Solve({ initial }: { initial: PyqSet }) {
     const [q, meta] = await Promise.all([db.questions.get(id), db.qmeta.get(id)])
     return { id, meta, q: q ? (withFix(q, meta) as Question) : undefined }
   }, [id])
-  const q = loaded && loaded.id === id ? loaded.q : undefined
+  const here = loaded && loaded.id === id ? loaded : undefined
+  const q = here ? here.q : questionAtHand(id)
   const chapter = useChapter(q?.chapter)
   const bookmarked = useLiveQuery(async () => (id ? !!(await db.bookmarks.get(id)) : false), [id], false)
   const galti = useLiveQuery(async () => (id ? db.galti.get(id) : undefined), [id])
@@ -103,7 +105,7 @@ function Solve({ initial }: { initial: PyqSet }) {
     if (!q || !id || open || isEmpty(w.response)) return
     const verdict = check(q, w.response)
     patch({ verdict, timeMs: time })
-    const { graduated } = await recordAttempt({ q, qid: id, verdict, response: w.response, mode: 'practice', timeMs: time })
+    const { graduated } = await withStorage(() => recordAttempt({ q, qid: id, verdict, response: w.response, mode: 'practice', timeMs: time }))
     if (graduated) toast('🎓 Graduated from the Galti Notebook!')
   }
   const again = () => {
@@ -117,7 +119,7 @@ function Solve({ initial }: { initial: PyqSet }) {
       <Finished
         set={set}
         work={work}
-        onBack={() => nav(-1)}
+        onBack={() => goBack(nav)}
         onReview={() => go(ids.length - 1)}
         onWrong={(wrong) => {
           const next = { title: `${set.title} · wrong ones`, ids: wrong, at: 0 }
@@ -129,13 +131,23 @@ function Solve({ initial }: { initial: PyqSet }) {
         }}
       />
     )
-  if (!loaded || loaded.id !== id) return <div className="practice loading" />
+  if (!q && !here)
+    return (
+      <div className="practice loading">
+        <header className="phead">
+          <button type="button" className="icon-btn" aria-label="Close PYQ practice" onClick={() => goBack(nav)}>
+            <X size={22} />
+          </button>
+        </header>
+        <Waiting />
+      </div>
+    )
 
   const last = i + 1 >= ids.length
   return (
     <div className="practice pyq-solve">
       <header className="phead">
-        <button type="button" className="icon-btn" aria-label="Close PYQ practice" onClick={() => nav(-1)}>
+        <button type="button" className="icon-btn" aria-label="Close PYQ practice" onClick={() => goBack(nav)}>
           <X size={22} />
         </button>
         <div className="pyq-head-mid">
@@ -166,7 +178,7 @@ function Solve({ initial }: { initial: PyqSet }) {
                 {chapter?.name}
                 {q.topic && ` · ${q.topic}`}
               </span>
-              {!isTrusted(q.verified, loaded.meta) && <span className="pill pill-warn">key unverified</span>}
+              {!isTrusted(q.verified, here?.meta) && <span className="pill pill-warn">key unverified</span>}
               {!open && before?.has(id!) && <span className={cx('pill', before.get(id!) === 'wrong' && 'pill-bad')}>{before.get(id!) === 'wrong' ? 'Got wrong last time' : 'Got right last time'}</span>}
               {galti?.status === 'active' && (
                 <span className="pill pill-bad">

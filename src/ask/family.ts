@@ -5,6 +5,7 @@
 import { db, type QuestionRow } from '../db/db'
 import { zQuestion, type Question } from '../content/schema'
 import { clampLevel } from '../engine/generate'
+import { touchContent } from '../engine/digest'
 import type { FamilyCard, FamilyRow } from './types'
 
 export const FAMILY_PACK = 'family'
@@ -59,12 +60,13 @@ export async function saveFamily(f: ParsedFamily, at: number): Promise<boolean> 
     const r = zQuestion.safeParse({ ...rest, id: `c:${f.id}:${i + 1}`, chapter, verified: 'checked', tags: ['family', `lv:${clampLevel(Number(level))}`] })
     return r.success ? [{ ...(r.data as Question), packId: FAMILY_PACK, origin: 'user' }] : []
   })
-  await db.transaction('rw', [db.families, db.questions, db.asks], async () => {
+  await db.transaction('rw', [db.families, db.questions, db.asks, db.digests, db.kv], async () => {
     const old = await db.families.get(f.id)
     if (old) await db.questions.bulkDelete(old.problems)
     await db.questions.bulkPut(problems)
     await db.families.put({ id: f.id, qid: f.qid, tag: f.tag, chapter, at, cards: f.cards, problems: problems.map((p) => p.id), ja: f.ja })
     await db.asks.where('id').equals(f.id).modify((a) => void delete a.cardsAt)
+    await touchContent([FAMILY_PACK])
   })
   return true
 }
@@ -92,6 +94,7 @@ export async function nextRivals(parent: string): Promise<{ qid: string; tag?: s
 
 /** Which of these problems he got right the last time he tried them. */
 export async function solvedNow(ids: string[], since = 0): Promise<Set<string>> {
+  if (!ids.length) return new Set()
   const last = new Map<string, { at: number; correct: boolean }>()
   for (const a of await db.attempts.where('qid').anyOf(ids).toArray()) if (a.at >= Math.max(since, last.get(a.qid)?.at ?? 0)) last.set(a.qid, a)
   return new Set([...last].filter(([, a]) => a.correct).map(([id]) => id))

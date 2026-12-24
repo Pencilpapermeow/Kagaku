@@ -56,10 +56,15 @@ function bridge() {
   else addEventListener('load', start)
 }
 
-export function framePage(html: string): string {
+/** The page as pieces for a Blob: several MB, so it is never turned into text and back. */
+export function framePage(page: Uint8Array): BlobPart[] {
   const script = `<script>(${bridge.toString()})()</script>`
-  const head = html.search(/<head[^>]*>/i)
-  const at = head >= 0 ? html.indexOf('>', head) + 1 : 0
-  const end = html.lastIndexOf('</body>')
-  return html.slice(0, at) + POLICY + (end > 0 ? html.slice(at, end) + script + html.slice(end) : html.slice(at) + script)
+  const latin = new TextDecoder('latin1')
+  const head = /<head[^>]*>/i.exec(latin.decode(page.subarray(0, 4096)))
+  const at = head ? head.index + head[0].length : 0
+  const tailFrom = Math.max(at, page.length - 200_000)
+  const body = latin.decode(page.subarray(tailFrom)).lastIndexOf('</body>')
+  const end = body >= 0 ? tailFrom + body : page.length
+  const part = (from: number, to: number) => page.subarray(from, to) as BlobPart
+  return [part(0, at), POLICY, part(at, end), script, part(end, page.length)]
 }

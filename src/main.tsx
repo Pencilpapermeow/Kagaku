@@ -13,7 +13,7 @@ async function boot() {
   // Apply the theme before first paint of the app to avoid a flash. The last known one is
   // there at once; only the very first start waits for the database.
   const last = peek<{ theme?: 'light' | 'dark' }>('settings')?.theme
-  document.documentElement.dataset.theme = last ?? (await getSetting('theme').catch(() => 'light' as const))
+  document.documentElement.dataset.theme = last ?? (await Promise.race([getSetting('theme').catch(() => 'light' as const), new Promise<'light'>((r) => setTimeout(() => r('light'), 1500))]))
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />

@@ -110,3 +110,16 @@ pictures, also without internet. They are on the branch `notes` of the private r
 list and pages on the device (`noteDocs`, `noteFiles`), `frame.ts` runs a page in a sandboxed frame without network
 or access to the app, `NotePage.tsx` is the reader (contents, opens at the last place). No PDFs or page pictures:
 he wants live notes, and he decides which notes go in.
+
+## Speed and lost storage (24 Dec 2026)
+
+- `src/engine/digest.ts`: one small row per pack (ids, formats, years, topics). Every count and list comes
+  from it; never count or list by walking through `questions`. Whoever writes questions calls
+  `touchContent()` inside the same transaction. Missing digests are made in the background; until then
+  global counts return `NOT_YET` and the last known value stays on the screen.
+- `src/engine/answers.ts`: the answer log in memory; only new rows are read.
+- `src/db/health.ts` + `useLiveQuery`/`useLive` in `src/db/live.ts`: iPadOS sometimes cuts the storage off or
+  leaves requests unanswered. It is noticed, opened again, and all live queries ask once more. Use these
+  hooks (not dexie-react-hooks) and `withStorage()` for writes and one-time reads that matter.
+- `src/ui/Guard.tsx`: a broken screen shows a card, never a white page. No screen may `return null` while it
+  loads: use `<Waiting />`. Settings → "Recent problems" lists what went wrong.

@@ -6,7 +6,7 @@
 // issue "rings" again and names the older open queues, so nothing is lost.
 
 import { useSyncExternalStore } from 'react'
-import { useLiveQuery } from 'dexie-react-hooks'
+import { useLiveQuery } from '../db/live'
 import { db } from '../db/db'
 import { getSettings } from '../db/settings'
 import type { Question } from '../content/schema'
@@ -290,7 +290,7 @@ export function startAsk(): () => void {
     }
     schedule(POLL_WAITING)
   }
-  const first = setTimeout(() => void wake(0), 2500)
+  const first = setTimeout(() => void wake(0), 5000)
   const onVis = () => void wake(20_000)
   const onOnline = () => void wake(0)
   document.addEventListener('visibilitychange', onVis)

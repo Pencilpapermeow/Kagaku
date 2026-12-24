@@ -1,10 +1,12 @@
-// To Remember: RA sir's problems of this chapter, topic by topic, easiest concept first.
+// To Remember: his sir's problems of this chapter, topic by topic, easiest concept first.
 
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CheckCircle2, ChevronDown, Play } from 'lucide-react'
 import { useLive } from '../db/live'
-import { drillProblems, drillSolved } from '../engine/drill'
+import { loadAnswers } from '../engine/answers'
+import { drillTopics } from '../engine/drill'
+import { subjectOf } from '../content/syllabus'
 import { Bar, Button, cx } from '../ui/kit'
 
 export interface DrillTopic {
@@ -15,20 +17,15 @@ export interface DrillTopic {
 
 export function useDrills(chapter: string): DrillTopic[] | undefined {
   return useLive(`drills:${chapter}`, async () => {
-    const [all, solved] = await Promise.all([drillProblems(chapter), drillSolved(chapter)])
-    const topics = new Map<string, DrillTopic>()
-    for (const q of all) {
-      const t = topics.get(q.topic ?? '') ?? { topic: q.topic ?? '', total: 0, right: 0 }
-      t.total++
-      if (solved.has(q.id)) t.right++
-      topics.set(t.topic, t)
-    }
-    return [...topics.values()]
+    const [topics, { solved }] = await Promise.all([drillTopics(chapter), loadAnswers()])
+    return topics.map(({ topic, ids }) => ({ topic, total: ids.length, right: ids.filter((id) => solved.has(id)).length }))
   })
 }
 
 export function Drills({ chapter, topics }: { chapter: string; topics: DrillTopic[] }) {
   const nav = useNavigate()
+  // Whose notes the problems are from.
+  const title = subjectOf(chapter) === 'phy' ? 'NKC sir ke sawaal' : 'RA sir ke sawaal'
   const [open, setOpen] = useState(false)
   const total = topics.reduce((n, t) => n + t.total, 0)
   const right = topics.reduce((n, t) => n + t.right, 0)
@@ -38,8 +35,8 @@ export function Drills({ chapter, topics }: { chapter: string; topics: DrillTopi
   const at = now ? topics.indexOf(now) : 0
   const shown = open || topics.length <= 6 ? topics : topics.slice(Math.max(0, Math.min(at - 1, topics.length - 5)), Math.max(0, Math.min(at - 1, topics.length - 5)) + 5)
   return (
-    <section className="drills" aria-label="RA sir ke sawaal">
-      <h3 className="topic-title">RA sir ke sawaal · {total}</h3>
+    <section className="drills" aria-label={title}>
+      <h3 className="topic-title">{title} · {total}</h3>
       <div className="card drill-top">
         <div className="drill-now">
           <span className="muted small">{now ? (right ? 'You are at' : 'Start with') : 'All done'}</span>

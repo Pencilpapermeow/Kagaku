@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { useLiveQuery } from 'dexie-react-hooks'
+import { useLiveQuery } from '../db/live'
 import { ChevronLeft, List } from 'lucide-react'
 import { db } from '../db/db'
+import { withStorage } from '../db/health'
 import { Button, Empty, Sheet, cx } from '../ui/kit'
 import { framePage } from './frame'
 import { openNote, placeKey, type NotePlace } from './store'
@@ -21,6 +22,7 @@ export function NotePage() {
   const from = (useLocation().state as { chapter?: string } | null)?.chapter
   const frame = useRef<HTMLIFrameElement>(null)
   const [url, setUrl] = useState<string>()
+  const [ready, setReady] = useState(false)
   const [error, setError] = useState<string>()
   const [links, setLinks] = useState<Link[]>([])
   const [at, setAt] = useState<string>()
@@ -34,13 +36,14 @@ export function NotePage() {
   const load = useCallback(() => {
     setError(undefined)
     setUrl(undefined)
+    setReady(false)
     setLinks([])
     let made: string | undefined
     let alive = true
-    openNote(id).then(
+    withStorage(() => openNote(id)).then(
       (html) => {
         if (!alive) return
-        made = URL.createObjectURL(new Blob([framePage(html)], { type: 'text/html;charset=utf-8' }))
+        made = URL.createObjectURL(new Blob(framePage(html), { type: 'text/html;charset=utf-8' }))
         setUrl(made)
       },
       (e: Error) => alive && setError(navigator.onLine ? e.message : 'These notes are not on this device yet. Open them once with internet.'),
@@ -58,6 +61,7 @@ export function NotePage() {
     const onMessage = async (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow || e.data?.kagakuNote !== 1) return
       if (e.data.type === 'ready') {
+        setReady(true)
         setLinks((e.data.links as Link[]).map((l) => ({ id: String(l.id), title: String(l.title) })))
         const place = (await db.kv.get(placeKey(id)))?.value as NotePlace | undefined
         if (start) go({ id: start })
@@ -94,10 +98,11 @@ export function NotePage() {
             Try again
           </Button>
         </Empty>
-      ) : url ? (
-        <iframe ref={frame} className="note-frame" title={doc?.title ?? 'Notes'} src={url} sandbox="allow-scripts" />
       ) : (
-        <p className="note-wait muted">Opening…</p>
+        <>
+          {!ready && <p className="note-wait muted">{doc && !doc.have ? `Downloading once (${(doc.bytes / 1e6).toFixed(1)} MB). After that it opens without internet.` : 'Opening…'}</p>}
+          {url && <iframe ref={frame} className="note-frame" title={doc?.title ?? 'Notes'} src={url} sandbox="allow-scripts" onLoad={() => setReady(true)} />}
+        </>
       )}
       <Sheet open={list} onClose={() => setList(false)} title={doc?.title ?? 'Contents'}>
         <ul className="note-links">

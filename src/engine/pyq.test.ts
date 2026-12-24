@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { KagakuDB, useDatabase, db, type AttemptRow } from '../db/db'
 import { importPack } from '../content/importer'
 import type { Question } from '../content/schema'
+import { fillDigests } from './digest'
 import { bankOf, examName, filterPyqs, groupPyqs, paperOrder, pyqByChapter, pyqByYear, pyqRefs, sortPyqs, statusFrom } from './pyq'
 
 let n = 0
@@ -46,12 +47,19 @@ describe('PYQ bank reads', () => {
     const name = `pyq-up-${n++}`
     const { default: Dexie } = await import('dexie')
     const old = new Dexie(name)
-    old.version(3).stores({ questions: 'id, chapter, packId, format, passage, verified' })
+    old.version(3).stores({ questions: 'id, chapter, packId, format, passage, verified', packs: 'id, importedAt' })
+    await old.table('packs').add({ id: 'p', title: 'P', createdAt: '', importedAt: 5, via: 'repo', bytes: 1, chapters: ['phy.fluids', 'chem.amines'], counts: {} })
     await old.table('questions').bulkAdd(QS.map((q) => ({ ...q, packId: 'p', origin: 'pack' })))
     old.close()
     useDatabase(new KagakuDB(name))
     expect(await db.questions.count()).toBe(QS.length)
-    expect(await pyqRefs('ja')).toHaveLength(4)
+    const before = await pyqRefs('ja')
+    expect(before).toHaveLength(4)
+    // The same answer once the pack has its digest.
+    await fillDigests()
+    expect(await db.digests.count()).toBe(1)
+    const sort = (l: typeof before) => l.map((r) => JSON.stringify([r.id, r.year, r.chapter])).sort()
+    expect(sort(await pyqRefs('ja'))).toEqual(sort(before))
   })
 })
 

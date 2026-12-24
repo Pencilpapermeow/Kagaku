@@ -2,9 +2,10 @@
 
 import { useMemo } from 'react'
 import { db } from './db'
-import { useLive } from './live'
+import { NOT_YET, useLive } from './live'
 import { BASE_CHAPTERS, PAPER_CHAPTERS, mergeChapters, type Chapter, type SubjectId } from '../content/syllabus'
-import { drillPack, isDrillId } from '../engine/drill'
+import { loadAnswers } from '../engine/answers'
+import { isDrillPack, loadContent } from '../engine/digest'
 import { currentStreak, localDate } from '../engine/progress'
 
 const ALL_BASE = [...BASE_CHAPTERS, ...PAPER_CHAPTERS]
@@ -37,28 +38,26 @@ export function useChapterStats(): Map<string, ChapterStat> | undefined {
   return useMemo(() => (entries ? new Map(entries) : undefined), [entries])
 }
 
-/** Counts only (no rows are read), so it stays fast with any number of questions. */
-export async function chapterStats(): Promise<[string, ChapterStat][]> {
-  const [extra, attempts, galti] = await Promise.all([
-    db.chapters.toCollection().primaryKeys(),
-    db.attempts.toArray(),
-    db.galti.where('status').equals('active').toArray(),
-  ])
-  const ids = [...new Set([...ALL_BASE.map((c) => c.id), ...extra, ...attempts.map((a) => a.chapter), ...galti.map((g) => g.chapter)])]
-  const drills = await Promise.all(ids.map((c) => db.questions.where('packId').equals(drillPack(c)).count()))
-  const [total, remember] = await Promise.all([
-    Promise.all(ids.map(async (c, i) => (await db.questions.where('chapter').equals(c).count()) - drills[i])),
-    Promise.all(ids.map(async (c, i) => (await db.remember.where('chapter').equals(c).count()) + (await db.families.where('chapter').equals(c).count()) + drills[i])),
-  ])
-  const m = new Map<string, ChapterStat>(ids.map((c, i) => [c, { total: total[i], done: 0, remember: remember[i], galti: 0 }]))
-  const done = new Map<string, Set<string>>()
-  for (const a of attempts) {
-    if (a.qid.startsWith('g:') || a.qid.startsWith('p:') || isDrillId(a.qid)) continue
-    if (!done.has(a.chapter)) done.set(a.chapter, new Set())
-    done.get(a.chapter)!.add(a.qid)
+/** From the digests and the answers in memory: four small requests, however many questions there are. */
+export async function chapterStats(): Promise<[string, ChapterStat][] | typeof NOT_YET> {
+  const [content, { met }, galti] = await Promise.all([loadContent(), loadAnswers(), db.galti.where('status').equals('active').toArray()])
+  if (!content.complete) return NOT_YET
+  const m = new Map<string, ChapterStat>()
+  const at = (c: string) => {
+    let x = m.get(c)
+    if (!x) m.set(c, (x = { total: 0, done: 0, remember: 0, galti: 0 }))
+    return x
   }
-  for (const [c, x] of done) m.get(c)!.done = x.size
-  for (const g of galti) m.get(g.chapter)!.galti++
+  for (const [c, parts] of content.byChapter)
+    for (const { pack, d } of parts) {
+      const x = at(c)
+      x.remember += d.remember
+      if (isDrillPack(pack)) x.remember += d.ids.length
+      else x.total += d.ids.length
+    }
+  for (const [c, n] of content.families) at(c).remember += n
+  for (const [c, ids] of met) at(c).done = ids.size
+  for (const g of galti) at(g.chapter).galti++
   return [...m].filter(([, x]) => x.total || x.done || x.remember || x.galti)
 }
 
@@ -86,7 +85,11 @@ export function useToday() {
 
 /** Undefined until known: "nothing installed" must not flash while the count is on its way. */
 export function useContentCounts() {
-  return useLive('content-counts', async () => ({ questions: await db.questions.count(), remember: await db.remember.count(), packs: await db.packs.count() }), { persist: true })
+  return useLive('content-counts', async () => {
+    const { complete, rows } = await loadContent()
+    if (!complete) return NOT_YET
+    return { questions: rows.reduce((n, r) => n + r.questions, 0), remember: rows.reduce((n, r) => n + r.rem.length, 0), packs: await db.packs.count() }
+  }, { persist: true })
 }
 
 export function useGaltiCount(): number {

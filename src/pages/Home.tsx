@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Atom, CalendarClock, ChevronRight, ClipboardPlus, Download, Flame, FlaskConical, Landmark, NotebookPen, ShieldCheck, Sigma, Target } from 'lucide-react'
 import { SUBJECTS, type SubjectId } from '../content/syllabus'
@@ -9,7 +8,7 @@ import { Logo } from '../ui/Logo'
 import { InstallHelp, isInstalled } from '../ui/install'
 import { useReviewCounts } from '../engine/review'
 import { BANK_IDS, BANKS } from '../engine/pyq'
-import { usePyqTotals, warmPyqBanks } from './pyq/data'
+import { usePyqTotals } from './pyq/data'
 
 export const SUBJECT_ICON: Record<SubjectId, typeof Atom> = { phy: Atom, chem: FlaskConical, math: Sigma }
 export const SUBJECT_COLOR: Record<SubjectId, string> = { phy: 'var(--phy)', chem: 'var(--chem)', math: 'var(--math)' }
@@ -37,11 +36,6 @@ export function HomePage() {
   const review = useReviewCounts()
   const pyq = usePyqTotals()
   const hasPyq = !!pyq && pyq.ja.total + pyq.jm.total > 0
-  useEffect(() => {
-    if (!hasPyq) return
-    const t = setTimeout(() => void warmPyqBanks().catch(() => {}), 400)
-    return () => clearTimeout(t)
-  }, [hasPyq])
   const nav = useNavigate()
   const days = daysUntil(settings.examDate)
   const backupDue = !!counts?.questions && Date.now() - (settings.lastBackupAt || settings.installedAt || Date.now()) > 7 * 864e5

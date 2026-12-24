@@ -20,6 +20,9 @@ import { PyqListPage } from './pages/pyq/List'
 import { PyqSolvePage } from './pages/pyq/Solve'
 import { useSettings } from './db/settings'
 import { startAsk } from './ask/engine'
+import { watchStorage } from './db/health'
+import { Guard, StorageLost } from './ui/Guard'
+import { Waiting } from './ui/kit'
 
 // "Test from paper" loads only when used (pdf.js and OCR come with it, lazily).
 const PaperNewPage = lazy(() => import('./pages/paper/PaperNew').then((m) => ({ default: m.PaperNewPage })))
@@ -45,6 +48,12 @@ function AutoSync() {
 /** "Ask Claude": sends questions still in the outbox and fetches solutions. */
 function AskWatch() {
   useEffect(() => startAsk(), [])
+  return null
+}
+
+/** Keeps the connection to the device's storage alive (db/health.ts). */
+function StorageWatch() {
+  useEffect(() => watchStorage(), [])
   return null
 }
 
@@ -91,8 +100,11 @@ export function App() {
       <ThemeSync />
       <AutoSync />
       <AskWatch />
+      <StorageWatch />
+      <StorageLost />
       <ScrollTop />
       <Toasts />
+      <Guard>
       <Routes>
         {/* Full-screen moods: practice and the CBT test hide the navigation. */}
         <Route path="/practice" element={<PracticePage />} />
@@ -102,7 +114,7 @@ export function App() {
         <Route
           path="/ink/:id"
           element={
-            <Suspense fallback={null}>
+            <Suspense fallback={<Waiting />}>
               <InkEditorPage />
             </Suspense>
           }
@@ -119,7 +131,7 @@ export function App() {
           <Route
             path="/tests/paper"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<Waiting />}>
                 <PaperNewPage />
               </Suspense>
             }
@@ -127,7 +139,7 @@ export function App() {
           <Route
             path="/tests/paper/:id"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<Waiting />}>
                 <PaperCheckPage />
               </Suspense>
             }
@@ -141,6 +153,7 @@ export function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
+      </Guard>
     </HashRouter>
   )
 }

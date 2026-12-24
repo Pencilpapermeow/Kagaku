@@ -6,7 +6,7 @@ import { CalendarDays, ChevronRight, Landmark, LayoutList } from 'lucide-react'
 import { SUBJECTS, getSubject, type SubjectId } from '../../content/syllabus'
 import { useChapters } from '../../db/queries'
 import { BANK_IDS, BANKS, examName, type BankId } from '../../engine/pyq'
-import { Bar, Chip, Empty, Tabs, TopBar } from '../../ui/kit'
+import { Bar, Chip, Empty, Tabs, TopBar, Waiting } from '../../ui/kit'
 import { SUBJECT_COLOR } from '../Home'
 import { usePyqRefs, usePyqStatus } from './data'
 
@@ -47,7 +47,9 @@ function Bank({ bank }: { bank: BankId }) {
           <CalendarDays size={18} /> Year-wise
         </button>
       </div>
-      {!refs || !status ? null : !refs.length ? (
+      {!refs || !status ? (
+        <Waiting rows={7} />
+      ) : !refs.length ? (
         <Empty icon={<Landmark />} title={`No ${BANKS[bank].name} PYQs on this device`}>
           Open the <Link to="/update"><b>Update Center</b></Link>, tap “Check for new packs” and install the PYQ packs.
         </Empty>

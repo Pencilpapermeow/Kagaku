@@ -15,11 +15,11 @@ describe('review queue', () => {
     const first = (await reviewQueue('care'))[0]
     const id = first.kind === 'question' ? first.q.id : first.r.id
     await markReviewed(id, true)
-    expect((await reviewCounts()).all).toBe(6)
+    expect(await reviewCounts()).toMatchObject({ all: 6 })
     expect(isTrusted('unverified', await db.qmeta.get(id))).toBe(true)
   })
   it('his own mistake photos are not queued', async () => {
     await db.questions.put({ id: 'u_1', chapter: 'phy.ray-optics', format: 'integer', stem: '', answer: 1, verified: 'checked', tags: [], packId: 'user', origin: 'user' })
-    expect((await reviewCounts()).all).toBe(0)
+    expect(await reviewCounts()).toMatchObject({ all: 0 })
   })
 })

@@ -1,11 +1,18 @@
 // Small shared UI pieces. Styling lives in styles/app.css.
 
 import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, type NavigateFunction } from 'react-router-dom'
 import { ChevronLeft, X } from 'lucide-react'
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(' ')
+}
+
+/** One step back; Home if the app was opened right here (then there is no step back). */
+export function goBack(nav: NavigateFunction) {
+  const idx = (window.history.state as { idx?: number } | null)?.idx
+  if (idx) nav(-1)
+  else nav('/', { replace: true })
 }
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -33,7 +40,7 @@ export function TopBar({ title, sub, back = true, right }: { title: ReactNode; s
           type="button"
           className="icon-btn"
           aria-label="Back"
-          onClick={() => (typeof back === 'string' ? nav(back) : window.history.length > 1 ? nav(-1) : nav('/'))}
+          onClick={() => (typeof back === 'string' ? nav(back) : goBack(nav))}
         >
           <ChevronLeft size={22} />
         </button>
@@ -109,6 +116,17 @@ export function Empty({ icon, title, children }: { icon?: ReactNode; title: stri
       {icon && <div className="empty-icon">{icon}</div>}
       <h3>{title}</h3>
       {children && <div className="empty-body">{children}</div>}
+    </div>
+  )
+}
+
+/** Grey rows while the first answer is on its way (they show only if it takes a moment). */
+export function Waiting({ rows = 4 }: { rows?: number }) {
+  return (
+    <div className="waiting" role="status" aria-label="Loading">
+      {Array.from({ length: rows }, (_, i) => (
+        <span key={i} />
+      ))}
     </div>
   )
 }

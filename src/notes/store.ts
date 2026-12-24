@@ -1,7 +1,7 @@
 // His JA notes, kept on the device so they open without internet. They live on the branch `notes` of
 // the private repo: index.json and one gzipped HTML page per document (kagaku-content/tools/notes).
 
-import { gunzipSync, strFromU8 } from 'fflate'
+import { gunzipSync } from 'fflate'
 import { z } from 'zod'
 import { db } from '../db/db'
 import { getSettings } from '../db/settings'
@@ -96,12 +96,23 @@ export async function downloadAllNotes(onProgress: (done: number, total: number)
 }
 
 /** The page, ready to show: from the device, downloaded first if needed. */
-export async function openNote(id: string): Promise<string> {
+export async function openNote(id: string): Promise<Uint8Array> {
   if (!(await db.noteDocs.get(id))) await refreshNotesList(true)
   if (!(await db.noteFiles.get(id))) await downloadNote(id)
   const row = await db.noteFiles.get(id)
   if (!row) throw new Error('These notes are not in the list.')
-  return strFromU8(gunzipSync(row.gz))
+  return unzip(row.gz)
+}
+
+/** The browser's own unzipping runs beside the app (and is far faster); older ones use fflate. */
+async function unzip(gz: Uint8Array): Promise<Uint8Array> {
+  if (typeof DecompressionStream === 'function')
+    try {
+      return new Uint8Array(await new Response(new Blob([gz as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+    } catch {
+      // Below.
+    }
+  return gunzipSync(gz)
 }
 
 export interface NotePlace {

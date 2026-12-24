@@ -213,7 +213,8 @@ export function startAutoSync(): () => void {
     timer = setTimeout(() => void run(0), ms)
   }
   void lastSyncAt().then((t) => t && !getStatus().lastAt && setStatus({ lastAt: t }))
-  soon(1500)
+  // Not in the first seconds: those belong to the screen he opened.
+  soon(4000)
   const onVis = () => {
     if (document.visibilityState === 'visible') return void run(30_000)
     // Leaving with answers not sent yet: send them now, so the other device has them.
