@@ -38,7 +38,8 @@ export function presentQuestion(q: Question, rng: Rng, opts: VariantOptions): Qu
     wrongPool = sample([...wrongPool, ...extra], wrongCount, rng)
   }
 
-  const useNota = q.options.length >= 3 && rng() < opts.noneOfTheseRate
+  // "keep-options": the right sentence itself is what he is to learn, so it always stays on the screen.
+  const useNota = q.options.length >= 3 && !q.tags.includes('keep-options') && rng() < opts.noneOfTheseRate
   if (!useNota) return { ...q, options: shuffle([correct, ...wrongPool], rng) }
 
   const nota: Option = { id: NOTA_ID, text: NOTA_TEXT }

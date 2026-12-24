@@ -53,4 +53,13 @@ describe('practice variants', () => {
     const q = { id: 'x', chapter: 'phy.motion-1d', format: 'single', stem: 's', options: [{ id: 'A', text: '1' }, { id: 'B', text: '2' }, { id: 'C', text: '3' }], answer: 'B', verified: 'checked', tags: ['drill', 'as-printed'] } as unknown as Question
     for (let seed = 1; seed < 20; seed++) expect(presentQuestion(q, makeRng(seed), { noneOfTheseRate: 1 })).toEqual(q)
   })
+  it('concept questions never lose the right sentence to "None of these"', () => {
+    const k: Question = { ...q, tags: [...q.tags, 'keep-options'] }
+    for (let seed = 1; seed < 200; seed++) {
+      const v = presentQuestion(k, makeRng(seed), { noneOfTheseRate: 1 })
+      if (v.format !== 'single') throw new Error()
+      expect(v.answer).not.toBe(NOTA_ID)
+      expect(v.options.some((o) => o.id === NOTA_ID)).toBe(false)
+    }
+  })
 })
