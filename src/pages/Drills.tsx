@@ -6,7 +6,7 @@ import { CheckCircle2, ChevronDown, Play } from 'lucide-react'
 import { useLive } from '../db/live'
 import { loadAnswers } from '../engine/answers'
 import { drillTopics } from '../engine/drill'
-import { subjectOf } from '../content/syllabus'
+import { BASE_CHAPTERS } from '../content/syllabus'
 import { Bar, Button, cx } from '../ui/kit'
 
 export interface DrillTopic {
@@ -22,10 +22,15 @@ export function useDrills(chapter: string): DrillTopic[] | undefined {
   })
 }
 
+/** Sir's own problems (organic, motion), or questions on every concept of the notes. */
+export function drillTitle(chapter: string): string {
+  if (chapter === 'phy.motion-1d') return 'NKC sir ke sawaal'
+  return BASE_CHAPTERS.find((c) => c.id === chapter)?.unit === 'organic' ? 'RA sir ke sawaal' : 'Notes ke sawaal'
+}
+
 export function Drills({ chapter, topics }: { chapter: string; topics: DrillTopic[] }) {
   const nav = useNavigate()
-  // Whose notes the problems are from.
-  const title = subjectOf(chapter) === 'phy' ? 'NKC sir ke sawaal' : 'RA sir ke sawaal'
+  const title = drillTitle(chapter)
   const [open, setOpen] = useState(false)
   const total = topics.reduce((n, t) => n + t.total, 0)
   const right = topics.reduce((n, t) => n + t.right, 0)
