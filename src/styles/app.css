@@ -4307,6 +4307,11 @@ button.chapter-row {
 .summary-time {
   text-align: center;
 }
+/* a long topic name breaks into two lines beside the button instead of going under it */
+.pcard-meta .pill {
+  max-width: 100%;
+  white-space: normal;
+}
 .bachao-btn {
   float: right;
   display: inline-flex;
