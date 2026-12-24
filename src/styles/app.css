@@ -3898,6 +3898,25 @@ button.chapter-row {
   color: #7f1d1d;
   background: #fff7f6;
 }
+.nhtml .n {
+  margin: 0.55rem 0;
+}
+.nhtml .pen {
+  position: relative;
+  margin: 0.6rem 0;
+  padding-left: 1.3rem;
+  color: #0f766e;
+}
+.nhtml .pen::before {
+  content: '↳';
+  position: absolute;
+  left: 0;
+}
+.nhtml .katex-display {
+  margin: 0.45rem 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
 .nhtml .ans {
   color: #15803d;
   font-weight: 700;

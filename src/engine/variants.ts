@@ -4,7 +4,7 @@
 //   2. wrong options are drawn from a larger distractor pool when one exists;
 //   3. sometimes the correct option is removed and "None of these" becomes correct
 //      (and just as often "None of these" appears as a wrong option, so it gives nothing away).
-// The only exception: his own "add a mistake from paper" photos, whose options are bare
+// The exceptions: questions tagged "as-printed", and his own "add a mistake from paper" photos, whose options are bare
 // letters A–D pointing at the photo, keep their order.
 
 import type { Option, Question } from '../content/schema'
@@ -24,7 +24,8 @@ export function isLettersOnly(q: Question): boolean {
 
 export function presentQuestion(q: Question, rng: Rng, opts: VariantOptions): Question {
   if (q.format !== 'single' && q.format !== 'multiple') return q
-  if (isLettersOnly(q)) return q
+  // Their worked solutions speak of (A), (B), …: the letters must stay what they are.
+  if (isLettersOnly(q) || q.tags.includes('as-printed')) return q
 
   if (q.format === 'multiple') return { ...q, options: shuffle(q.options, rng) }
 

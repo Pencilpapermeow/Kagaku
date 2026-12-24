@@ -49,4 +49,8 @@ describe('practice variants', () => {
     if (v.format !== 'single') throw new Error()
     expect(check(v, { kind: 'options', ids: [v.answer] }).correct).toBe(true)
   })
+  it('keeps the printed order where the solution names the options', () => {
+    const q = { id: 'x', chapter: 'phy.motion-1d', format: 'single', stem: 's', options: [{ id: 'A', text: '1' }, { id: 'B', text: '2' }, { id: 'C', text: '3' }], answer: 'B', verified: 'checked', tags: ['drill', 'as-printed'] } as unknown as Question
+    for (let seed = 1; seed < 20; seed++) expect(presentQuestion(q, makeRng(seed), { noneOfTheseRate: 1 })).toEqual(q)
+  })
 })
