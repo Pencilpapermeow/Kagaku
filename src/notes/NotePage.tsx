@@ -19,7 +19,8 @@ export function NotePage() {
   const { id = '' } = useParams()
   const [params] = useSearchParams()
   const nav = useNavigate()
-  const from = (useLocation().state as { chapter?: string } | null)?.chapter
+  const state = useLocation().state as { chapter?: string; back?: string } | null
+  const from = state?.chapter
   const frame = useRef<HTMLIFrameElement>(null)
   const [url, setUrl] = useState<string>()
   const [ready, setReady] = useState(false)
@@ -31,7 +32,7 @@ export function NotePage() {
   const start = params.get('at')
   // Not "one step back": links tapped inside the notes are steps of their own.
   const chapter = from ?? doc?.chapterIds[0]
-  const back = chapter ? `/c/${chapter}?tab=notes` : '/'
+  const back = state?.back ?? (chapter ? `/c/${chapter}?tab=notes` : '/')
 
   const load = useCallback(() => {
     setError(undefined)

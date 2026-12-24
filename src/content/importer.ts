@@ -98,7 +98,7 @@ export async function readPackSource(input: Blob | string | Uint8Array): Promise
   }
 }
 
-const MEDIA_KEYS = new Set(['image', 'solutionImage', 'askHtml', 'solutionHtml'])
+const MEDIA_KEYS = new Set(['image', 'solutionImage', 'askHtml', 'solutionHtml', 'html'])
 
 /** Calls fn for every media ref in an item and replaces it with the result. */
 export function mapMediaRefs<T>(value: T, fn: (ref: string, path: string) => string, path = ''): T {

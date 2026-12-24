@@ -183,10 +183,15 @@
            "maxLength": 160
           },
           "text": {
+           "default": "",
            "type": "string",
            "maxLength": 20000
           },
           "image": {
+           "type": "string",
+           "minLength": 1
+          },
+          "html": {
            "type": "string",
            "minLength": 1
           },
@@ -195,8 +200,7 @@
           }
          },
          "required": [
-          "title",
-          "text"
+          "title"
          ],
          "additionalProperties": false
         }
@@ -393,10 +397,15 @@
            "maxLength": 160
           },
           "text": {
+           "default": "",
            "type": "string",
            "maxLength": 20000
           },
           "image": {
+           "type": "string",
+           "minLength": 1
+          },
+          "html": {
            "type": "string",
            "minLength": 1
           },
@@ -405,8 +414,7 @@
           }
          },
          "required": [
-          "title",
-          "text"
+          "title"
          ],
          "additionalProperties": false
         }
@@ -599,10 +607,15 @@
            "maxLength": 160
           },
           "text": {
+           "default": "",
            "type": "string",
            "maxLength": 20000
           },
           "image": {
+           "type": "string",
+           "minLength": 1
+          },
+          "html": {
            "type": "string",
            "minLength": 1
           },
@@ -611,8 +624,7 @@
           }
          },
          "required": [
-          "title",
-          "text"
+          "title"
          ],
          "additionalProperties": false
         }
@@ -756,10 +768,15 @@
            "maxLength": 160
           },
           "text": {
+           "default": "",
            "type": "string",
            "maxLength": 20000
           },
           "image": {
+           "type": "string",
+           "minLength": 1
+          },
+          "html": {
            "type": "string",
            "minLength": 1
           },
@@ -768,8 +785,7 @@
           }
          },
          "required": [
-          "title",
-          "text"
+          "title"
          ],
          "additionalProperties": false
         }
@@ -915,10 +931,15 @@
            "maxLength": 160
           },
           "text": {
+           "default": "",
            "type": "string",
            "maxLength": 20000
           },
           "image": {
+           "type": "string",
+           "minLength": 1
+          },
+          "html": {
            "type": "string",
            "minLength": 1
           },
@@ -927,8 +948,7 @@
           }
          },
          "required": [
-          "title",
-          "text"
+          "title"
          ],
          "additionalProperties": false
         }
@@ -1090,10 +1110,15 @@
            "maxLength": 160
           },
           "text": {
+           "default": "",
            "type": "string",
            "maxLength": 20000
           },
           "image": {
+           "type": "string",
+           "minLength": 1
+          },
+          "html": {
            "type": "string",
            "minLength": 1
           },
@@ -1102,8 +1127,7 @@
           }
          },
          "required": [
-          "title",
-          "text"
+          "title"
          ],
          "additionalProperties": false
         }
@@ -1245,10 +1269,15 @@
            "maxLength": 160
           },
           "text": {
+           "default": "",
            "type": "string",
            "maxLength": 20000
           },
           "image": {
+           "type": "string",
+           "minLength": 1
+          },
+          "html": {
            "type": "string",
            "minLength": 1
           },
@@ -1257,8 +1286,7 @@
           }
          },
          "required": [
-          "title",
-          "text"
+          "title"
          ],
          "additionalProperties": false
         }
@@ -1473,10 +1501,15 @@
            "maxLength": 160
           },
           "text": {
+           "default": "",
            "type": "string",
            "maxLength": 20000
           },
           "image": {
+           "type": "string",
+           "minLength": 1
+          },
+          "html": {
            "type": "string",
            "minLength": 1
           },
@@ -1485,8 +1518,7 @@
           }
          },
          "required": [
-          "title",
-          "text"
+          "title"
          ],
          "additionalProperties": false
         }

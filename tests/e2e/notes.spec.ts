@@ -47,6 +47,13 @@ test('JA notes open in their chapter, come back to the same place, and work offl
   await page.getByRole('button', { name: /Keep all JA notes offline/ }).click()
   await expect(page.getByLabel('On this device')).toBeVisible()
   await expect(page.getByRole('button', { name: /Keep all|Downloading/ })).toHaveCount(0)
+  // Notebooks → Notes: every subject's notes in one place.
+  await page.goto('#/notebooks?tab=notes')
+  const all = page.getByRole('region', { name: 'Physics notes' })
+  await expect(all.getByRole('link', { name: /Kinematics notes/ })).toBeVisible()
+  await expect(all.getByRole('link', { name: /Other notes/ })).toBeVisible()
+  await expect(page.getByText('All · 2')).toBeVisible()
+  await page.goto('#/c/phy.motion-1d?tab=notes')
   net.offline()
 
   await page.getByRole('link', { name: /Kinematics notes/ }).click()

@@ -22,6 +22,7 @@ export interface Settings {
   bhatthiLevels: number[]
   bhatthiKind: '' | 'concept' | 'problem'
   rememberLevels: number[]
+  notesSubject: string
   rememberKind: '' | 'notes' | 'made'
   /** He tapped "Not now" on the Home install card. */
   installHintDismissed: boolean
@@ -54,6 +55,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bhatthiLevels: [],
   bhatthiKind: '',
   rememberLevels: [],
+  notesSubject: '',
   rememberKind: '',
   installHintDismissed: false,
   lastBackupAt: 0,

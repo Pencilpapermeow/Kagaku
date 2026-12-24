@@ -1,13 +1,15 @@
-// In a chapter's Notes tab: the JA notes of this chapter, and "keep all notes on this device".
+// His JA notes: those of one chapter (its Notes tab), and all of them by subject (Notebooks → Notes).
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpen, CheckCircle2, Download } from 'lucide-react'
+import { BookOpen, CheckCircle2, ChevronDown, Download } from 'lucide-react'
 import { db } from '../db/db'
 import { useLive } from '../db/live'
-import { useSettings } from '../db/settings'
-import { Button, toast } from '../ui/kit'
-import { downloadAllNotes, refreshNotesList } from './store'
+import { useChapters } from '../db/queries'
+import { setSetting, useSettings } from '../db/settings'
+import { SUBJECTS } from '../content/syllabus'
+import { Button, Chip, Empty, toast, Waiting } from '../ui/kit'
+import { downloadAllNotes, refreshNotesList, type NoteDocRow } from './store'
 
 const mb = (bytes: number) => `${Math.max(0.1, bytes / 1e6).toFixed(1)} MB`
 
@@ -21,19 +23,96 @@ export function ChapterNotes({ chapter }: { chapter: string }) {
   return (
     <section className="ja-notes">
       <h3 className="section-title small">JA notes</h3>
-      {docs.map((d) => {
-        const start = d.chapters.find((c) => c.id === chapter)?.start
-        return (
-          <Link key={d.id} className="card ja-note" to={`/note/${d.id}${start ? `?at=${encodeURIComponent(start)}` : ''}`} state={{ chapter }}>
-            <BookOpen size={20} />
-            <span>
-              <b>{d.title}</b>
-              {d.by && <span className="muted small">{d.by}</span>}
-            </span>
-            {d.have === d.sha256 ? <CheckCircle2 size={17} className="ok" aria-label="On this device" /> : <span className="muted small">{mb(d.bytes)}</span>}
-          </Link>
-        )
-      })}
+      {docs.map((d) => (
+        <NoteCard key={d.id} d={d} chapter={chapter} />
+      ))}
+      <KeepAll />
+    </section>
+  )
+}
+
+function NoteCard({ d, chapter, back }: { d: NoteDocRow; chapter: string; back?: string }) {
+  const start = d.chapters.find((c) => c.id === chapter)?.start
+  return (
+    <Link className="card ja-note" to={`/note/${d.id}${start ? `?at=${encodeURIComponent(start)}` : ''}`} state={{ chapter, back }}>
+      <BookOpen size={20} />
+      <span>
+        <b>{d.title}</b>
+        {d.by && <span className="muted small">{d.by}</span>}
+      </span>
+      {d.have === d.sha256 ? <CheckCircle2 size={17} className="ok" aria-label="On this device" /> : <span className="muted small">{mb(d.bytes)}</span>}
+    </Link>
+  )
+}
+
+const HERE = '/notebooks?tab=notes'
+
+/** All his notes: subject by subject, chapters in the order of the syllabus. */
+export function NotesLibrary() {
+  const docs = useLive('ja-notes:all', () => db.noteDocs.orderBy('order').toArray())
+  const chapters = useChapters()
+  const { githubToken, notesSubject } = useSettings()
+  const [failed, setFailed] = useState('')
+  useEffect(() => {
+    if (githubToken) refreshNotesList(true).then(() => setFailed(''), (e: Error) => setFailed(e.message))
+  }, [githubToken])
+  const subjects = useMemo(() => {
+    const by = new Map<string, NoteDocRow[]>()
+    // Notes that cover several chapters stand once, under the first of them.
+    for (const d of docs ?? []) by.set(d.chapterIds[0], [...(by.get(d.chapterIds[0]) ?? []), d])
+    return SUBJECTS.map((s) => {
+      const list = chapters.filter((c) => c.subject === s.id && by.has(c.id)).map((c) => ({ id: c.id, name: c.name, docs: by.get(c.id)! }))
+      return { ...s, list, count: list.reduce((n, c) => n + c.docs.length, 0) }
+    }).filter((s) => s.count)
+  }, [docs, chapters])
+  if (!docs) return <Waiting />
+  if (!docs.length)
+    return githubToken && !failed ? (
+      <Waiting />
+    ) : (
+      <Empty icon={<BookOpen />} title={githubToken ? 'Your JA notes could not be fetched' : 'Your JA notes are waiting'}>
+        {githubToken ? failed : 'Add your GitHub token in Settings: they come by themselves, subject by subject.'}
+      </Empty>
+    )
+  const chosen = subjects.some((s) => s.id === notesSubject) ? notesSubject : ''
+  return (
+    <section className="ja-notes library" aria-label="JA notes">
+      <div className="chip-row wrap">
+        <Chip active={!chosen} onClick={() => setSetting('notesSubject', '')}>
+          All · {docs.length}
+        </Chip>
+        {subjects.map((s) => (
+          <Chip key={s.id} active={chosen === s.id} onClick={() => setSetting('notesSubject', s.id)}>
+            {s.name} · {s.count}
+          </Chip>
+        ))}
+      </div>
+      {subjects
+        .filter((s) => !chosen || s.id === chosen)
+        .map((s) => (
+          <section key={s.id} aria-label={`${s.name} notes`}>
+            <h3 className="section-title small">{s.name}</h3>
+            {s.list.map((c) =>
+              c.docs.length === 1 ? (
+                <NoteCard key={c.id} d={c.docs[0]} chapter={c.id} back={HERE} />
+              ) : (
+                <details key={c.id} className="note-group">
+                  <summary className="card ja-note">
+                    <BookOpen size={20} />
+                    <span>
+                      <b>{c.name}</b>
+                      <span className="muted small">{c.docs.length} parts</span>
+                    </span>
+                    <ChevronDown size={18} className="chev" />
+                  </summary>
+                  {c.docs.map((d) => (
+                    <NoteCard key={d.id} d={d} chapter={c.id} back={HERE} />
+                  ))}
+                </details>
+              ),
+            )}
+          </section>
+        ))}
       <KeepAll />
     </section>
   )

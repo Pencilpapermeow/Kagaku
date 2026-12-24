@@ -4,7 +4,7 @@
 
 import { LifeBuoy } from 'lucide-react'
 import type { Question } from '../content/schema'
-import { hasSolution, MediaImage, Rich, SolutionBody } from './content'
+import { hasSolution, MediaImage, NoteHtml, Rich, SolutionBody } from './content'
 import { Button, Sheet } from './kit'
 import { ClockPill, useStopwatch } from './Stopwatch'
 
@@ -37,7 +37,8 @@ function Body({ q, onClose }: { q: Question; onClose: () => void }) {
       {q.help!.map((h, i) => {
         const inside = (
           <>
-            <Rich text={h.text} />
+            {h.text && <Rich text={h.text} />}
+            <NoteHtml src={h.html} className="plain" />
             <MediaImage src={h.image} alt="Chitra" />
           </>
         )

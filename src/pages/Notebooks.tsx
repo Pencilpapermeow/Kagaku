@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLive } from '../db/live'
-import { Bookmark, ChevronRight, CircleHelp, GraduationCap, ImagePlus, NotebookPen, PenLine, Play, RotateCw, StickyNote, Sun, Trash2 } from 'lucide-react'
+import { Bookmark, ChevronRight, CircleHelp, GraduationCap, ImagePlus, NotebookPen, PenLine, Play, RotateCw, Sun, Trash2 } from 'lucide-react'
 import { db, GALTI_REASONS, GALTI_REASON_LABEL, type GaltiReason, type GaltiRow, type QuestionRow } from '../db/db'
 import { useChapters } from '../db/queries'
 import { useSettings } from '../db/settings'
@@ -10,6 +10,7 @@ import type { Question } from '../content/schema'
 import { sha256Hex } from '../content/hash'
 import { touchContent } from '../engine/digest'
 import { setGaltiReason } from '../engine/progress'
+import { NotesLibrary } from '../notes/NoteList'
 import { processPhoto } from '../ui/photo'
 import { plainText } from '../ui/rich'
 import { MediaImage, Rich } from '../ui/content'
@@ -288,17 +289,12 @@ function AllNotes() {
     return [...m.entries()].sort((a, b) => b[1].last - a[1].last)
   })
   if (!notes || !ink) return <Waiting />
-  if (!notes.length && !ink.length)
-    return (
-      <Empty icon={<StickyNote />} title="No notes yet">
-        Add notes from any chapter's Notes tab — typed, or handwritten point cards.
-      </Empty>
-    )
   return (
     <div className="notes">
+      <NotesLibrary />
       {!!ink.length && (
         <>
-          <h3 className="section-title small">Handwritten points</h3>
+          <h3 className="section-title small">My handwritten points</h3>
           <div className="card list-card">
             {ink.map(([chapter, { n }]) => (
               <Link key={chapter} to={`/c/${encodeURIComponent(chapter)}?tab=notes`} className="list-row">
@@ -313,7 +309,7 @@ function AllNotes() {
           </div>
         </>
       )}
-      {!!notes.length && <h3 className="section-title small">Typed notes</h3>}
+      {!!notes.length && <h3 className="section-title small">My typed notes</h3>}
       {notes.map((n) => (
         <div key={n.id} className="card note">
           <Link to={`/c/${n.chapter}?tab=notes`} className="muted small">
