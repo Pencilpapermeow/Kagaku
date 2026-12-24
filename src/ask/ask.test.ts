@@ -180,6 +180,21 @@ describe('cards from a solved question', () => {
     // These two have no exam: "Other questions", without the solver's.
     expect((await buildPractice({ mode: 'other', chapters: [q.chapter], size: 15, seed: 1 })).map((x) => x.id).sort()).toEqual(['jm-1', 'jm-2'])
   })
+  it('more questions, asked for on a Bhatthi question, join the family of its PYQ', async () => {
+    await send()
+    const [f] = await db.families.toArray()
+    const one = (await db.questions.get(f.problems[0]))!
+    await askClaude(one, { note: 'Repeats. Something cross-branch please' })
+    await flush()
+    gh.solve(() => ({ ...answer(), note: 'Haan, yeh repeat tha.', more: true }))
+    await poll()
+    const ask = (await db.asks.where('qid').equals(one.id).toArray())[0]
+    expect(ask.cardsAt).toBeGreaterThan(0)
+    gh.comments.push({ ...gh.comments.at(-1)!, at: new Date(Date.now() + 5000).toISOString(), body: '<!-- kagaku-cards -->\n```json\n' + JSON.stringify({ v: 2, id: ask.id, qid: one.id, ch: q.chapter, cards: [], problems: [{ format: 'truefalse', level: 4, stem: 'New?', answer: true, solution: 'Why' }] }) + '\n```' })
+    await poll()
+    expect((await db.families.toArray()).map((x) => [x.qid, x.tag, x.problems.length]).sort()).toEqual([['jm-1', f.tag, 1], ['jm-1', f.tag, 6]].sort())
+    expect(await buildPractice({ mode: 'family', parent: 'jm-1', size: 20, seed: 1 })).toHaveLength(7)
+  })
   it('the Bhatthi: he chooses the toughness and the kind; new and missed ones come first', async () => {
     await send()
     const sent = gh.comments.at(-1)!

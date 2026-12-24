@@ -98,7 +98,7 @@ export function AskCard({ q, response, timeMs }: { q: Question; response?: Respo
             value={note}
             maxLength={2000}
             aria-label="Message to Claude"
-            placeholder="Optional: what you did, where you got stuck, or what kind of answer you want"
+            placeholder="Message to Chachu (optional): what you did, where you got stuck, what kind of answer or new questions you want"
             onChange={(e) => setNote(e.target.value)}
           />
         )}
@@ -158,6 +158,13 @@ export function SolutionView({ s, q }: { s: ClaudeSolution; q: Question }) {
         <b>Claude</b>
         {s.tag && <span className="pill tag-pill">{s.tag}</span>}
       </div>
+      {s.note && (
+        // His message gets its answer first, not somewhere under the methods.
+        <div className="ask-reply">
+          <b>Chachu</b>
+          <Rich text={t(s.note)} />
+        </div>
+      )}
       {s.agrees === false && (
         <div className="ask-differs">
           <TriangleAlert size={16} />
@@ -208,11 +215,6 @@ export function SolutionView({ s, q }: { s: ClaudeSolution; q: Question }) {
       {s.saved && (
         <p className="ask-saved small">
           <b>Time saved:</b> <Rich as="span" text={t(s.saved)} />
-        </p>
-      )}
-      {s.note && (
-        <p className="ask-note small">
-          <b>For you:</b> <Rich as="span" text={t(s.note)} />
         </p>
       )}
     </section>

@@ -35,5 +35,8 @@ normal Pro limit.
   missed ones first. There can be thousands: they are counted from `families.brief` (`familyDigest`), never by reading them,
   and in mixed practice they take at most a third. When all are right the parent comes back, then the
   JEE Advanced PYQ on the same idea (`nextRivals`). The solver's script checks shape, LaTeX and every number.
+- **His message** always gets a short personal reply (`NOTE`; the script refuses a solution without it), shown first, above
+  the methods. If he asks there for more questions, the solution carries `more: true` and a second family follows; asked
+  on a Bhatthi question, it joins the family of the PYQ behind it (`saveFamily`).
 - The token needs **Issues: Read and write** for `kagaku-content` (Contents: Read stays for the packs).
 - Tests: `src/ask/ask.test.ts`, `tests/e2e/ask.spec.ts` (GitHub stand-in: `src/test/fakeIssues.ts`).

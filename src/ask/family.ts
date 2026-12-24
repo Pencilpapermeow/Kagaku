@@ -55,7 +55,10 @@ export function parseFamily(body: string): ParsedFamily | undefined {
 
 /** Stores a family (again, if it was sent again). False: this device doesn't know its chapter. */
 export async function saveFamily(f: ParsedFamily, at: number): Promise<boolean> {
-  const chapter = f.chapter ?? (await db.questions.get(f.qid))?.chapter
+  // Asked for on a Bhatthi question: they join the family of the PYQ behind it.
+  const parent = await familyOf(f.qid)
+  const [qid, tag] = parent ? [parent.qid, parent.tag] : [f.qid, f.tag]
+  const chapter = f.chapter ?? parent?.chapter ?? (await db.questions.get(f.qid))?.chapter
   if (!chapter) return false
   const problems = f.problems.flatMap((p, i): QuestionRow[] => {
     const { level, ...rest } = p
@@ -66,7 +69,7 @@ export async function saveFamily(f: ParsedFamily, at: number): Promise<boolean> 
     const old = await db.families.get(f.id)
     if (old) await db.questions.bulkDelete(old.problems)
     await db.questions.bulkPut(problems)
-    await db.families.put({ id: f.id, qid: f.qid, tag: f.tag, chapter, at, cards: f.cards, title: problems.find((p) => p.topic)?.topic ?? f.cards[0]?.title, brief: problems.map(briefOf), problems: problems.map((p) => p.id), ja: f.ja })
+    await db.families.put({ id: f.id, qid, tag, chapter, at, cards: f.cards, title: problems.find((p) => p.topic)?.topic ?? f.cards[0]?.title, brief: problems.map(briefOf), problems: problems.map((p) => p.id), ja: f.ja })
     await db.asks.where('id').equals(f.id).modify((a) => void delete a.cardsAt)
     await touchContent([FAMILY_PACK])
   })

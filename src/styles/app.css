@@ -1711,6 +1711,16 @@ button.card {
 .ask-note {
   margin: 8px 0;
 }
+.ask-reply {
+  margin: 10px 0 14px;
+  padding: 10px 14px 12px;
+  border-radius: 4px var(--radius) var(--radius) var(--radius);
+  background: var(--accent-soft);
+}
+.ask-reply > b {
+  color: var(--accent);
+  font-size: 0.85rem;
+}
 .ask-cards {
   display: flex;
   align-items: center;

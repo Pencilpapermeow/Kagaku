@@ -25,6 +25,8 @@ export interface ClaudeSolution {
   methods: SolutionMethod[]
   saved?: string
   note?: string
+  /** He asked for more questions: they will come although this one has its family. */
+  more?: boolean
 }
 
 export interface AskPicture {

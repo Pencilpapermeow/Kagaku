@@ -11,7 +11,7 @@ import { db } from '../db/db'
 import { getSettings } from '../db/settings'
 import type { Question } from '../content/schema'
 import { buildAsk, type AskExtras } from './build'
-import { parseFamily, saveFamily, wantsCards, type ParsedFamily } from './family'
+import { isFamilyId, parseFamily, saveFamily, wantsCards, type ParsedFamily } from './family'
 import { refreshTags } from './tags'
 import type { AskRow, ClaudeSolution, FamilyRow, SolutionMethod } from './types'
 
@@ -187,7 +187,7 @@ export function parseSolution(body: string, at: number): ClaudeSolution | undefi
     new: text(x.new),
     limits: text(x.limits),
   }))
-  return { id: j.id, qid: j.qid, tag: text(j.tag), at, answer: j.answer, agrees: typeof j.agrees === 'boolean' ? j.agrees : undefined, uses: texts(j.uses), methods, saved: text(j.saved), note: text(j.note) }
+  return { id: j.id, qid: j.qid, tag: text(j.tag), at, answer: j.answer, agrees: typeof j.agrees === 'boolean' ? j.agrees : undefined, uses: texts(j.uses), methods, saved: text(j.saved), note: text(j.note), ...(j.more === true && { more: true }) }
 }
 
 /** Reads every comment since the last look. Returns how many solutions arrived. */
@@ -217,7 +217,7 @@ export async function poll(): Promise<number> {
         if (a.status !== 'done') a.cardsAt = Date.now()
         Object.assign(a, { status: 'done', outbox: [], error: undefined })
       })
-      for (const s of found) if (!(await wantsCards(s.qid))) await db.asks.update(s.id, { cardsAt: undefined })
+      for (const s of found) if (!s.more && !(await wantsCards(s.qid))) await db.asks.update(s.id, { cardsAt: undefined })
     }
     for (const [f, at] of families) await saveFamily(f, at)
     if (list.length) await db.kv.put({ key: 'ask-cursor', value: list[list.length - 1].updated_at, at: Date.now() })
@@ -313,6 +313,14 @@ export function useAsk(qid: string | undefined): { ask?: AskRow; solution?: Clau
       db.solutions.where('qid').equals(qid).sortBy('at'),
       db.families.where('qid').equals(qid).sortBy('at'),
     ])
-    return { ask: asks.at(-1), solution: sols.at(-1), family: families.at(-1) }
+    // More questions that he asked for on a Bhatthi question belong to the family of its PYQ.
+    const own = isFamilyId(qid) && asks.length ? await db.families.get(asks.at(-1)!.id) : undefined
+    const last = own ?? families.at(-1)
+    const all = own ? [own] : families
+    return {
+      ask: asks.at(-1),
+      solution: sols.at(-1),
+      family: last && { ...last, cards: all.flatMap((f) => f.cards), problems: all.flatMap((f) => f.problems) },
+    }
   }, [qid])
 }

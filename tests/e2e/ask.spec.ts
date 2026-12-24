@@ -20,6 +20,7 @@ const SOLUTION = {
     { name: 'Match the options', time: '30 s', steps: ['Every option is $kP_9$, so only the leftover $10$ matters'], new: 'If all options share a factor, compare only the rest.' },
   ],
   saved: 'The roots $\\alpha,\\beta$ are never found.',
+  note: 'Aapka $x^{2}$ wala step sahi tha, bas $P_{10}$ alag nikalne mein time gaya.',
 }
 
 async function connect(page: Page, gh: FakeIssues) {
@@ -73,6 +74,9 @@ test('ask Claude: the question goes out, the solution comes back under it', asyn
   const card = page.locator('.ask-solution')
   await expect(card).toContainText('Recurrence twice', { timeout: 15_000 })
   await expect(card).toContainText('So (B)')
+  // His message is answered first, above the methods.
+  await expect(card.locator('.ask-reply')).toContainText('Aapka')
+  expect((await card.locator('.ask-reply').boundingBox())!.y).toBeLessThan((await card.locator('.ask-method').first().boundingBox())!.y)
   await expect(card.locator('.katex-error')).toHaveCount(0)
   await noSideScroll(page)
   if (process.env.SHOTS) await card.screenshot({ path: `${process.env.SHOTS}/ask-${info.project.name}.png` })
