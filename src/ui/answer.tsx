@@ -138,7 +138,7 @@ function NumberInput({ q, value, onChange, reveal }: AnswerProps) {
       {reveal && (
         <div className="reveal-line">
           Answer: <b>{String(effectiveAnswer(q))}</b>
-          {q.format === 'numerical' && <span className="muted"> (±{q.tolerance ?? 0.01})</span>}
+          {q.format === 'numerical' && (q.tolerance ?? 0.01) > 0 && <span className="muted"> (±{q.tolerance ?? 0.01})</span>}
         </div>
       )}
     </div>
