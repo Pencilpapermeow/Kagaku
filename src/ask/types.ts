@@ -57,6 +57,10 @@ export interface FamilyRow {
   chapter: string
   at: number
   cards: FamilyCard[]
+  /** Its first concept, for the list. */
+  title?: string
+  /** Per problem, in the order of `problems`: format, level, on a concept or not (`briefOf`). */
+  brief?: number[]
   /** Ids of its problems, easiest first; the problems themselves (tag "lv:1" to "lv:4") are in db.questions. */
   problems: string[]
   /** The JEE Advanced PYQ on the same idea, for after the parent. */

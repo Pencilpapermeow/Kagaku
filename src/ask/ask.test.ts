@@ -6,7 +6,8 @@ import { fakeIssues } from '../test/fakeIssues'
 import { askText, buildAsk, hisAnswer, withShownLetters } from './build'
 import { askClaude, flush, parseSolution, poll, ringAgain } from './engine'
 import family from '../test/family.json'
-import { buildPractice, buildSlots } from '../engine/session'
+import { buildPractice, buildSlots, pickTestQuestions, type SessionParams } from '../engine/session'
+import { chapterParts, touchContent } from '../engine/digest'
 import { materialize } from '../engine/adaptive'
 import { levelOf } from '../engine/generate'
 import { makeRng } from '../engine/rng'
@@ -164,10 +165,10 @@ describe('cards from a solved question', () => {
     expect(all.map((x) => x.topic)).toEqual(['The relation', 'The relation', ...Array(6).fill(undefined)])
     expect(all[2].id).toBe(id)
   })
-  it('gives harder problems at a higher level, from To Remember only', async () => {
+  it('gives harder problems at a higher level, from the Bhatthi only', async () => {
     await send()
     const at = async (level: 1 | 4) => {
-      const slots = await buildSlots({ mode: 'generated', chapters: [q.chapter], size: 15, seed: 1 })
+      const slots = await buildSlots({ mode: 'bhatthi', chapters: [q.chapter], size: 15, seed: 1 })
       expect(slots).toHaveLength(6)
       return slots.map((s) => levelOf(materialize(s, level, makeRng(1))!))
     }
@@ -175,6 +176,37 @@ describe('cards from a solved question', () => {
     expect(await at(4)).toEqual([4, 3, 3, 2, 2, 1])
     expect((await buildPractice({ mode: 'questions', chapters: [q.chapter], size: 15, seed: 1 })).map((x) => x.id).sort()).toEqual(['jm-1', 'jm-2'])
     expect((await buildPractice({ mode: 'family', parent: 'jm-1', size: 15, seed: 1 })).map(levelOf)).toEqual([1, 2, 2, 3, 3, 4])
+    expect(await buildSlots({ mode: 'generated', chapters: [q.chapter], size: 15, seed: 1 })).toEqual([])
+    // These two have no exam: "Other questions", without the solver's.
+    expect((await buildPractice({ mode: 'other', chapters: [q.chapter], size: 15, seed: 1 })).map((x) => x.id).sort()).toEqual(['jm-1', 'jm-2'])
+  })
+  it('the Bhatthi: he chooses the toughness and the kind; new and missed ones come first', async () => {
+    await send()
+    const sent = gh.comments.at(-1)!
+    const asks = [1, 4].map((level) => ({ format: 'truefalse', level, topic: 'The relation', stem: `Level ${level}?`, answer: false, solution: 'Why' }))
+    const body = sent.body.replace(/```json\n([\s\S]*?)\n```/, (_, j) => '```json\n' + JSON.stringify({ ...JSON.parse(j), v: 2, cards: [], problems: [...asks, ...family.problems] }) + '\n```')
+    gh.comments.push({ ...sent, body, at: new Date(Date.now() + 5000).toISOString() })
+    await poll()
+    const get = async (p: Partial<SessionParams>) => {
+      const slots = await buildSlots({ mode: 'bhatthi', chapters: [q.chapter], size: 15, seed: 3, ...p })
+      return slots.map((s) => materialize(s, 1, makeRng(1))!)
+    }
+    // Always from the easier to the harder of the chosen ones, whatever level he is at.
+    expect((await get({ levels: [4, 2] })).map(levelOf)).toEqual([2, 2, 4, 4])
+    expect((await get({ levels: [4], kind: 'concept' })).map((x) => x.stem)).toEqual(['Level 4?'])
+    expect((await get({ kind: 'problem' })).every((x) => !x.topic)).toBe(true)
+    const [one, other] = await get({ levels: [4], size: 2 })
+    await recordAttempt({ q: one, qid: one.id, verdict: { correct: true, partial: false, rightChosen: 1, attempted: true }, response: undefined, mode: 'practice', timeMs: 1 })
+    expect((await get({ levels: [4], size: 1 }))[0].id).toBe(other.id)
+    // Counted without reading them; families from before the count was stored too.
+    const count = async () => (await chapterParts(q.chapter)).find((x) => x.pack === 'family')!.d
+    const d = await count()
+    expect([[...d.level!].sort(), [...d.concept!].filter(Boolean).length, d.ids.length]).toEqual([[1, 1, 2, 2, 3, 3, 4, 4], 2, 8])
+    await db.families.toCollection().modify((f) => void delete f.brief)
+    await touchContent()
+    expect(await count()).toEqual(d)
+    // Not in his own tests unless he wants To Remember questions there.
+    expect((await pickTestQuestions({ chapters: [q.chapter], count: 20, includeGenerated: false, seed: 1 })).map((x) => x.id).sort()).toEqual(['jm-1', 'jm-2'])
   })
   it('after the parent is beaten, the JEE Advanced one is next', async () => {
     await send()

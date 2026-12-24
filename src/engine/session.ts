@@ -2,15 +2,17 @@
 
 import { db, type GaltiRow, type QMetaRow } from '../db/db'
 import { FORMATS, type Question, type QuestionFormat } from '../content/schema'
-import { factsOf, generateFrom, generateOne, isGeneratedId, LEVELS, parseGeneratedId } from './generate'
+import { factsOf, generateFrom, generateOne, isGeneratedId, levelOf, LEVELS, parseGeneratedId, type Level } from './generate'
 import type { ProblemPool, Slot } from './adaptive'
 import { FAMILY_PACK, familyProblems } from '../ask/family'
 import { loadAnswers, type Answers } from './answers'
 import { chapterParts, fillDigests, isDrillPack, loadContent } from './digest'
-import { isDrillId, nextDrill } from './drill'
+import { nextDrill } from './drill'
 import { makeRng, shuffle, type Rng } from './rng'
 
-export type PracticeMode = 'mixed' | 'questions' | 'generated' | 'mistakes' | 'bookmarks' | 'doubtful' | 'family' | 'drill'
+/** 'bhatthi': the solver's questions; 'other': questions that are no PYQ of the two banks. */
+export type PracticeMode = 'mixed' | 'questions' | 'other' | 'generated' | 'mistakes' | 'bookmarks' | 'doubtful' | 'family' | 'drill' | 'bhatthi'
+export type BhatthiKind = 'concept' | 'problem'
 
 export interface SessionParams {
   chapters?: string[]
@@ -19,6 +21,9 @@ export interface SessionParams {
   parent?: string
   /** Mode 'drill': one topic of the chapter's problems. */
   topic?: string
+  /** Mode 'bhatthi': the toughness he chose (none: it climbs with him), and only concepts or only problems. */
+  levels?: Level[]
+  kind?: BhatthiKind
   format?: QuestionFormat
   size: number
   seed: number
@@ -51,6 +56,10 @@ interface Candidate {
   chapter: string
   family: boolean
   drill: boolean
+  pyq: boolean
+  /** The solver's questions only. */
+  level?: number
+  concept?: boolean
 }
 
 /** Every stored question of these chapters (all: undefined), in short: only the chosen ones are read. */
@@ -62,7 +71,7 @@ async function candidates(chapters: string[] | undefined): Promise<Candidate[]> 
     ps.flatMap(({ pack, d }) => {
       const family = pack === FAMILY_PACK
       const drill = isDrillPack(pack)
-      return d.ids.map((id, k) => ({ id, format: FORMATS[d.format[k]], chapter: list[i], family, drill }))
+      return d.ids.map((id, k) => ({ id, format: FORMATS[d.format[k]], chapter: list[i], family, drill, pyq: d.bank[k] > 0, level: d.level?.[k], concept: !!d.concept?.[k] }))
     }),
   )
 }
@@ -120,8 +129,9 @@ export async function buildPractice(p: SessionParams): Promise<Question[]> {
     const rows = await db.qmeta.where('keyStatus').equals('doubtful').toArray()
     pool = whole((await questionsByIds(rows.map((r) => r.qid))).filter(inChapters))
   } else {
-    if (p.mode !== 'generated') pool = (await candidates(p.chapters)).filter((c) => p.mode !== 'questions' || (!c.family && !c.drill))
-    if (p.mode !== 'questions') pool = pool.concat(whole(await generatedFor(p.chapters, rng)))
+    const only = p.mode === 'questions' || p.mode === 'other'
+    if (p.mode !== 'generated') pool = (await candidates(p.chapters)).filter((c) => !only || (!c.family && !c.drill && (p.mode === 'questions' || !c.pyq)))
+    if (!only) pool = pool.concat(whole(await generatedFor(p.chapters, rng)))
   }
   if (p.format) pool = pool.filter((q) => q.format === p.format)
   if (!pool.length) return []
@@ -145,25 +155,21 @@ export async function buildPractice(p: SessionParams): Promise<Question[]> {
  * Stored questions are picked exactly as in buildPractice.
  */
 export async function buildSlots(p: SessionParams): Promise<Slot[]> {
+  if (p.mode === 'bhatthi') return bhatthiSlots(p)
   if (p.mode !== 'mixed' && p.mode !== 'generated') return (await buildPractice(p)).map((q) => ({ type: 'question', q }))
 
   const rng = makeRng(p.seed)
   // Problems from his solved questions wait in a pool: which one comes depends on the level by then.
   const pool: ProblemPool = { left: [] }
   const [answers, galti] = await Promise.all([loadAnswers(), activeGalti()])
-  let stored = (await candidates(p.chapters)).filter((c) => (!p.format || c.format === p.format) && (p.mode === 'mixed' || c.family || c.drill))
-  // There are hundreds of sir's problems: in a mixed session they take at most a third of the places.
-  const drills = stored.filter((c) => c.drill)
+  let stored = (await candidates(p.chapters)).filter((c) => (!p.format || c.format === p.format) && (p.mode === 'mixed' || c.drill))
+  // There are hundreds of sir's problems, and of the solver's: in a mixed session each takes at most a third of the places.
   const places = p.mode === 'mixed' ? Math.ceil(p.size / 3) : p.size * 2
-  if (drills.length > places) {
-    const few = new Set(
-      drills
-        .map((c) => ({ c, s: weigh(c.id, rng, answers, galti) }))
-        .sort((a, b) => b.s - a.s)
-        .slice(0, places)
-        .map((x) => x.c),
-    )
-    stored = stored.filter((c) => !c.drill || few.has(c))
+  for (const kind of ['drill', 'family'] as const) {
+    const many = stored.filter((c) => c[kind])
+    if (many.length <= places) continue
+    const few = new Set(best(many, places, rng, answers, galti))
+    stored = stored.filter((c) => !c[kind] || few.has(c))
   }
   const items = p.chapters ? await db.remember.where('chapter').anyOf(p.chapters).toArray() : await db.remember.toArray()
   let facts = items.flatMap(factsOf)
@@ -218,6 +224,35 @@ export async function buildSlots(p: SessionParams): Promise<Slot[]> {
   )
 }
 
+const best = (list: Candidate[], n: number, rng: Rng, answers: Answers, galti: Set<string>): Candidate[] =>
+  list
+    .map((c) => ({ c, s: weigh(c.id, rng, answers, galti) }))
+    .sort((a, b) => b.s - a.s)
+    .slice(0, n)
+    .map((x) => x.c)
+
+/**
+ * Chachu ki Bhatthi: new ones and missed ones first, so every session goes on where the last one
+ * stopped. With a toughness chosen, only that, from the easier to the harder; without, all places
+ * share a pool and the next one is taken at the level he has by then.
+ */
+async function bhatthiSlots(p: SessionParams): Promise<Slot[]> {
+  const rng = makeRng(p.seed)
+  const [answers, galti, all] = await Promise.all([loadAnswers(), activeGalti(), candidates(p.chapters)])
+  const list = all.filter((c) => c.family && (!p.format || c.format === p.format) && (!p.kind || c.concept === (p.kind === 'concept')))
+  if (p.levels?.length) {
+    const chosen = best(list.filter((c) => p.levels!.includes(c.level as Level)), p.size, rng, answers, galti)
+    const read = await readFixed(chosen.map((c) => c.id))
+    const qs = chosen.flatMap((c) => read.get(c.id) ?? [])
+    return qs.sort((a, b) => (levelOf(a) ?? 1) - (levelOf(b) ?? 1)).map((q) => ({ type: 'problem', pool: { left: [q] } }))
+  }
+  // Enough of every level, wherever he climbs to.
+  const near = LEVELS.flatMap((level) => best(list.filter((c) => c.level === level), p.size, rng, answers, galti))
+  const read = await readFixed(near.map((c) => c.id))
+  const pool: ProblemPool = { left: near.flatMap((c) => read.get(c.id) ?? []) }
+  return Array.from({ length: Math.min(p.size, pool.left.length) }, () => ({ type: 'problem', pool }))
+}
+
 export interface CustomTestParams {
   chapters: string[]
   count: number
@@ -230,7 +265,7 @@ export interface CustomTestParams {
 export async function pickTestQuestions(p: CustomTestParams): Promise<Question[]> {
   const rng = makeRng(p.seed)
   const byChapter = new Map<string, { id: string; format: QuestionFormat; chapter: string; q?: Question }[]>()
-  const all: { id: string; format: QuestionFormat; chapter: string; q?: Question }[] = (await candidates(p.chapters)).filter((c) => p.includeGenerated || !isDrillId(c.id))
+  const all: { id: string; format: QuestionFormat; chapter: string; q?: Question }[] = (await candidates(p.chapters)).filter((c) => p.includeGenerated || (!c.drill && !c.family))
   if (p.includeGenerated) all.push(...(await generatedFor(p.chapters, rng)).map((q) => ({ id: q.id, format: q.format, chapter: q.chapter, q })))
   for (const q of all) {
     if (p.formats?.length && !p.formats.includes(q.format)) continue

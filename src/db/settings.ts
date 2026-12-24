@@ -18,6 +18,9 @@ export interface Settings {
   practiceSize: number
   /** Level reached in "To Remember" practice, per chapter (or chapter set). */
   practiceLevels: Record<string, number>
+  /** Chachu ki Bhatthi: the toughness he chose last (empty: automatic), and concepts or problems only. */
+  bhatthiLevels: number[]
+  bhatthiKind: '' | 'concept' | 'problem'
   /** He tapped "Not now" on the Home install card. */
   installHintDismissed: boolean
   lastBackupAt: number
@@ -46,6 +49,8 @@ export const DEFAULT_SETTINGS: Settings = {
   noneOfTheseRate: 0.12,
   practiceSize: 20,
   practiceLevels: {},
+  bhatthiLevels: [],
+  bhatthiKind: '',
   installHintDismissed: false,
   lastBackupAt: 0,
   installedAt: 0,

@@ -8,14 +8,17 @@
 
 import { db, type KagakuDB, type QuestionRow, type RememberRow } from '../db/db'
 import { onRevived } from '../db/health'
-import { FORMATS, type QuestionFormat } from '../content/schema'
-import { factsOf, generateFrom } from './generate'
+import { FORMATS, type Question, type QuestionFormat } from '../content/schema'
+import { factsOf, generateFrom, levelOf } from './generate'
+import type { FamilyRow } from '../ask/types'
 import { makeRng } from './rng'
 
 /** Raise it when a digest gets something new: old ones are then made again. */
 const VERSION = 1
 /** Written one by one by the app itself; they have no row in `packs`. */
 const OWN_PACKS = ['user', 'family']
+/** Made from solved questions. There can be very many: counted from their families, not read one by one. */
+const FAMILY = 'family'
 const REV = 'content-rev'
 
 export const BANK_EXAMS = { ja: ['JEE Advanced', 'IIT-JEE'], jm: ['JEE Main', 'AIEEE'] } as const
@@ -31,6 +34,9 @@ export interface ChapterDigest {
   /** RA sir's problems only: topic names, and which one each problem belongs to. */
   topics?: string[]
   topic?: Uint16Array
+  /** The solver's questions only (Chachu ki Bhatthi): level 1–4, and 1 if it asks a concept. */
+  level?: Uint8Array
+  concept?: Uint8Array
   remember: number
   facts: number
   /** Formats of the questions its To Remember items turn into. */
@@ -167,8 +173,8 @@ async function read(of: KagakuDB): Promise<Content> {
     else missing.add(p.id)
   }
   // His own few questions: made on the spot whenever something changed.
-  const [own, cards] = await Promise.all([Promise.all(OWN_PACKS.map((id) => of.questions.where('packId').equals(id).toArray())), of.families.toArray()])
-  OWN_PACKS.forEach((id, i) => rows.push(digestOf(id, 0, own[i], [])))
+  const [user, cards] = await Promise.all([of.questions.where('packId').equals('user').toArray(), of.families.toArray()])
+  rows.push(digestOf('user', 0, user, []), await familyDigest(of, cards))
   const byChapter = new Map<string, Part[]>()
   for (const r of rows)
     for (const [c, d] of Object.entries(r.chapters)) {
@@ -183,6 +189,39 @@ async function read(of: KagakuDB): Promise<Content> {
   return { complete: !missing.size, missing, rows, byChapter, families }
 }
 
+/** A problem in one number, so counting thousands of them reads none: format, 10 × level, 100 if it asks a concept. */
+export const briefOf = (q: Question): number => FORMATS.indexOf(q.format) + 10 * (levelOf(q) ?? 1) + (q.topic ? 100 : 0)
+
+async function familyDigest(of: KagakuDB, families: FamilyRow[]): Promise<DigestRow> {
+  // Families from before `brief` existed: the few of them are read.
+  const old = families.filter((f) => !f.brief).flatMap((f) => f.problems)
+  const read = new Map((old.length ? await of.questions.bulkGet(old) : []).flatMap((q) => (q ? [[q.id, briefOf(q)] as const] : [])))
+  const lists = new Map<string, [string, number][]>()
+  for (const f of families) {
+    const list = lists.get(f.chapter) ?? []
+    f.problems.forEach((id, i) => {
+      const b = f.brief?.[i] ?? read.get(id)
+      if (b !== undefined) list.push([id, b])
+    })
+    lists.set(f.chapter, list)
+  }
+  const chapters: DigestRow['chapters'] = {}
+  for (const [c, list] of lists)
+    if (list.length)
+      chapters[c] = {
+        ids: list.map(([id]) => id),
+        format: Uint8Array.from(list, ([, b]) => b % 10),
+        year: new Uint16Array(list.length),
+        bank: new Uint8Array(list.length),
+        level: Uint8Array.from(list, ([, b]) => Math.floor(b / 10) % 10),
+        concept: Uint8Array.from(list, ([, b]) => (b >= 100 ? 1 : 0)),
+        remember: 0,
+        facts: 0,
+        made: {},
+      }
+  return { id: FAMILY, v: VERSION, at: 0, chapters, careQ: [], careR: [], rem: [], questions: families.reduce((n, f) => n + f.problems.length, 0) }
+}
+
 /** One chapter. Right even while other packs still wait for their digest. */
 export async function chapterParts(chapter: string): Promise<Part[]> {
   const content = await loadContent()
@@ -190,10 +229,14 @@ export async function chapterParts(chapter: string): Promise<Part[]> {
     const waiting = (await db.packs.bulkGet([...content.missing])).some((p) => p?.chapters.includes(chapter))
     if (waiting) {
       const [qs, rs] = await Promise.all([db.questions.where('chapter').equals(chapter).toArray(), db.remember.where('chapter').equals(chapter).toArray()])
-      return [...new Set([...qs, ...rs].map((x) => x.packId))].map((pack) => ({
-        pack,
-        d: digestOf(pack, 0, qs.filter((q) => q.packId === pack), rs.filter((r) => r.packId === pack)).chapters[chapter],
-      }))
+      const packs = [...new Set([...qs, ...rs].map((x) => x.packId))].filter((pack) => pack !== FAMILY)
+      return [
+        ...packs.map((pack) => ({
+          pack,
+          d: digestOf(pack, 0, qs.filter((q) => q.packId === pack), rs.filter((r) => r.packId === pack)).chapters[chapter],
+        })),
+        ...(content.byChapter.get(chapter) ?? []).filter((p) => p.pack === FAMILY),
+      ]
     }
   }
   return content.byChapter.get(chapter) ?? []

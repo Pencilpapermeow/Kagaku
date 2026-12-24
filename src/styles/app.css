@@ -4199,3 +4199,77 @@ button.chapter-row {
   border-radius: 8px;
   padding: 6px;
 }
+
+/* ---------- Chachu ki Bhatthi ---------- */
+.bhatthi {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 22px;
+}
+.bhatthi h3 {
+  margin: 0;
+}
+.tough-list {
+  display: grid;
+  gap: 8px;
+}
+.tough {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 14px 8px 10px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tough:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.tough.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.tough-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-weight: 700;
+}
+.tough.on .tough-mark {
+  background: var(--accent);
+  color: #fff;
+}
+.tough-name {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.tough-count {
+  flex: none;
+  color: var(--text-3);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.bhatthi-go {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.bhatthi-go > div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}

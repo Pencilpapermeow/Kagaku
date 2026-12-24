@@ -55,7 +55,6 @@ export async function chapterStats(): Promise<[string, ChapterStat][] | typeof N
       if (isDrillPack(pack)) x.remember += d.ids.length
       else x.total += d.ids.length
     }
-  for (const [c, n] of content.families) at(c).remember += n
   for (const [c, ids] of met) at(c).done = ids.size
   for (const g of galti) at(g.chapter).galti++
   return [...m].filter(([, x]) => x.total || x.done || x.remember || x.galti)

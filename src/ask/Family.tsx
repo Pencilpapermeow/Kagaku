@@ -1,5 +1,5 @@
-// To Remember: the "children" of his solved questions. Each card asks first; the rest opens on a
-// tap. The problems climb towards the parent, and when all are right the parent comes back.
+// Chachu ki Bhatthi: the "children" of his solved questions. Each old card asks first; the rest opens
+// on a tap. The questions climb towards the parent, and when all are right the parent comes back.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -8,28 +8,25 @@ import { db } from '../db/db'
 import { useLive } from '../db/live'
 import type { Question } from '../content/schema'
 import { LEVEL_NAME, levelOf } from '../engine/generate'
+import { loadAnswers } from '../engine/answers'
 import { savePyqSet } from '../engine/pyq'
 import { Rich } from '../ui/content'
-import { Button, cx } from '../ui/kit'
-import { inOrder, nextRivals, solvedNow } from './family'
+import { Button, Waiting, cx } from '../ui/kit'
+import { familyProblems, nextRivals } from './family'
 import { useTag } from './tags'
 import type { FamilyCard, FamilyRow } from './types'
 
 interface FamilyData {
+  /** Newest first. */
   rows: FamilyRow[]
-  questions: Map<string, Question>
   solved: Set<string>
-  /** Parent → who is still to be beaten (the parent itself, then a JEE Advanced one). */
-  rivals: Map<string, { qid: string; tag?: string }[]>
 }
 
+/** There can be hundreds of families in a chapter: their questions are read when one is opened. */
 export function useFamilies(chapter: string): FamilyData | undefined {
   return useLive(`families:${chapter}`, async () => {
-    const rows = (await db.families.where('chapter').equals(chapter).sortBy('at')).reverse()
-    const ids = rows.flatMap((r) => [r.qid, ...r.problems])
-    const [qs, solved] = await Promise.all([db.questions.bulkGet(ids), solvedNow(rows.flatMap((r) => r.problems))])
-    const rivals = new Map(await Promise.all([...new Set(rows.map((r) => r.qid))].map(async (id) => [id, await nextRivals(id)] as const)))
-    return { rows, rivals, questions: new Map(qs.filter((q) => !!q).map((q) => [q.id, q as Question])), solved }
+    const [rows, { solved }] = await Promise.all([db.families.where('chapter').equals(chapter).sortBy('at'), loadAnswers()])
+    return { rows: rows.reverse(), solved }
   })
 }
 
@@ -39,6 +36,8 @@ export function openRivals(nav: (to: string) => void, rivals: { qid: string; tag
   nav('/pyq/solve')
 }
 
+const FIRST = 12
+
 export function Families({ data, open: wanted }: { data: FamilyData; open?: string }) {
   // One parent asked twice still is one family.
   const groups = useMemo(() => {
@@ -46,76 +45,88 @@ export function Families({ data, open: wanted }: { data: FamilyData; open?: stri
     for (const r of data.rows) m.set(r.qid, [...(m.get(r.qid) ?? []), r])
     return [...m.entries()]
   }, [data])
+  const [all, setAll] = useState(false)
+  const shown = all ? groups : groups.filter(([qid], i) => i < FIRST || qid === wanted)
   return (
     <section className="families" aria-label="From your solved questions">
       <h3 className="topic-title">From your solved questions · {groups.length}</h3>
-      {groups.map(([qid, rows]) => (
-        <Family key={qid} qid={qid} rows={rows} data={data} startOpen={qid === wanted || groups.length === 1} scroll={qid === wanted} />
+      {shown.map(([qid, rows]) => (
+        <Family key={qid} qid={qid} rows={rows} solved={data.solved} startOpen={qid === wanted || groups.length === 1} scroll={qid === wanted} />
       ))}
+      {shown.length < groups.length && (
+        <Button variant="ghost" icon={<ChevronDown size={17} />} onClick={() => setAll(true)}>
+          Show all {groups.length}
+        </Button>
+      )}
     </section>
   )
 }
 
-function Family({ qid, rows, data, startOpen, scroll }: { qid: string; rows: FamilyRow[]; data: FamilyData; startOpen: boolean; scroll: boolean }) {
-  const nav = useNavigate()
+function Family({ qid, rows, solved, startOpen, scroll }: { qid: string; rows: FamilyRow[]; solved: Set<string>; startOpen: boolean; scroll: boolean }) {
   const tag = useTag(qid) ?? rows[0].tag
-  const name = tag ?? 'your question'
   const [open, setOpen] = useState(startOpen)
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
     if (scroll) ref.current?.scrollIntoView({ block: 'start' })
   }, [scroll])
-  const rivals = data.rivals.get(qid) ?? []
-  const all = inOrder(rows.flatMap((r) => r.problems.flatMap((id) => data.questions.get(id) ?? [])))
-  const problems = all.map((q) => q.id)
-  const right = problems.filter((id) => data.solved.has(id)).length
-  // One part for each concept that is asked, then the problems.
-  const parts = new Map<string, Question[]>()
-  for (const q of all) parts.set(q.topic ?? '', [...(parts.get(q.topic ?? '') ?? []), q])
-  const title = rows[0].cards[0]?.title ?? all[0]?.topic
+  const problems = rows.flatMap((r) => r.problems)
+  const right = problems.filter((id) => solved.has(id)).length
   const ready = problems.length > 0 && right === problems.length
   return (
     <article className="card family" ref={ref}>
       <button type="button" className="family-head" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="pill tag-pill">{name}</span>
-        <Rich as="span" text={title} className="family-title" />
+        <span className="pill tag-pill">{tag ?? 'your question'}</span>
+        <Rich as="span" text={rows[0].title ?? rows[0].cards[0]?.title} className="family-title" />
         <span className={cx('family-count', ready && 'ready')} aria-label={`${right} of ${problems.length} problems right`}>
           {right}/{problems.length}
         </span>
         <ChevronDown size={18} className={cx('family-chev', open && 'open')} />
       </button>
-      {open && (
-        <div className="family-body">
-          {rows.flatMap((r) => r.cards.map((c, i) => <ConceptCard key={`${r.id}${i}`} c={c} titled={c !== rows[0].cards[0]} />))}
-          {[...parts].map(([concept, qs]) => (
-            <div className="family-problems" key={concept}>
-              <h4>{concept ? <Rich as="span" text={concept} /> : 'Practice problems'}</h4>
-              <ol>
-                {qs.map((q) => (
-                  <li key={q.id}>
-                    {data.solved.has(q.id) ? <CheckCircle2 size={17} className="ok" aria-label="Right" /> : <Circle size={17} aria-label="Not yet" />}
-                    <Rich as="span" text={stemOf(q)} />
-                    <span className="muted small family-lv">{LEVEL_NAME[levelOf(q) ?? 1]}</span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          ))}
-          <div className="row gap wrap">
-            {problems.length > 0 && (
-              <Button variant={ready ? 'soft' : 'primary'} icon={<Play size={17} />} onClick={() => nav(`/practice?m=family&q=${encodeURIComponent(qid)}&c=${rows[0].chapter}`)}>
-                {ready ? 'Practise again' : 'Solve these'}
-              </Button>
-            )}
-            {rivals.map((r, i) => (
-              <Button key={r.qid} variant={ready && i === 0 ? 'primary' : 'ghost'} icon={<Swords size={17} />} onClick={() => openRivals(nav, rivals.slice(i))}>
-                {ready && i === 0 ? `Now beat ${r.tag ?? name}` : i > 0 ? `Then ${r.tag}` : `Open ${r.tag ?? name}`}
-              </Button>
-            ))}
-          </div>
-        </div>
-      )}
+      {open && <FamilyBody qid={qid} rows={rows} solved={solved} name={tag ?? 'your question'} ready={ready} />}
     </article>
+  )
+}
+
+function FamilyBody({ qid, rows, solved, name, ready }: { qid: string; rows: FamilyRow[]; solved: Set<string>; name: string; ready: boolean }) {
+  const nav = useNavigate()
+  const data = useLive(`family:${qid}`, async () => {
+    const [qs, rivals] = await Promise.all([familyProblems(qid), nextRivals(qid)])
+    return { qs, rivals }
+  })
+  if (!data) return <Waiting rows={2} />
+  // One part for each concept that is asked, then the problems.
+  const parts = new Map<string, Question[]>()
+  for (const q of data.qs) parts.set(q.topic ?? '', [...(parts.get(q.topic ?? '') ?? []), q])
+  return (
+    <div className="family-body">
+      {rows.flatMap((r) => r.cards.map((c, i) => <ConceptCard key={`${r.id}${i}`} c={c} titled={c !== rows[0].cards[0]} />))}
+      {[...parts].map(([concept, qs]) => (
+        <div className="family-problems" key={concept}>
+          <h4>{concept ? <Rich as="span" text={concept} /> : 'Practice problems'}</h4>
+          <ol>
+            {qs.map((q) => (
+              <li key={q.id}>
+                {solved.has(q.id) ? <CheckCircle2 size={17} className="ok" aria-label="Right" /> : <Circle size={17} aria-label="Not yet" />}
+                <Rich as="span" text={stemOf(q)} />
+                <span className="muted small family-lv">{LEVEL_NAME[levelOf(q) ?? 1]}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))}
+      <div className="row gap wrap">
+        {data.qs.length > 0 && (
+          <Button variant={ready ? 'soft' : 'primary'} icon={<Play size={17} />} onClick={() => nav(`/practice?m=family&q=${encodeURIComponent(qid)}&c=${rows[0].chapter}`)}>
+            {ready ? 'Practise again' : 'Solve these'}
+          </Button>
+        )}
+        {data.rivals.map((r, i) => (
+          <Button key={r.qid} variant={ready && i === 0 ? 'primary' : 'ghost'} icon={<Swords size={17} />} onClick={() => openRivals(nav, data.rivals.slice(i))}>
+            {ready && i === 0 ? `Now beat ${r.tag ?? name}` : i > 0 ? `Then ${r.tag}` : `Open ${r.tag ?? name}`}
+          </Button>
+        ))}
+      </div>
+    </div>
   )
 }
 

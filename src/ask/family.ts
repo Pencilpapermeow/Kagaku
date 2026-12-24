@@ -7,7 +7,7 @@
 import { db, type QuestionRow } from '../db/db'
 import { zQuestion, type Question } from '../content/schema'
 import { clampLevel } from '../engine/generate'
-import { touchContent } from '../engine/digest'
+import { briefOf, touchContent } from '../engine/digest'
 import type { FamilyCard, FamilyRow } from './types'
 
 export const FAMILY_PACK = 'family'
@@ -66,7 +66,7 @@ export async function saveFamily(f: ParsedFamily, at: number): Promise<boolean> 
     const old = await db.families.get(f.id)
     if (old) await db.questions.bulkDelete(old.problems)
     await db.questions.bulkPut(problems)
-    await db.families.put({ id: f.id, qid: f.qid, tag: f.tag, chapter, at, cards: f.cards, problems: problems.map((p) => p.id), ja: f.ja })
+    await db.families.put({ id: f.id, qid: f.qid, tag: f.tag, chapter, at, cards: f.cards, title: problems.find((p) => p.topic)?.topic ?? f.cards[0]?.title, brief: problems.map(briefOf), problems: problems.map((p) => p.id), ja: f.ja })
     await db.asks.where('id').equals(f.id).modify((a) => void delete a.cardsAt)
     await touchContent([FAMILY_PACK])
   })

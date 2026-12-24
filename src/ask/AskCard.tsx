@@ -127,10 +127,10 @@ export function AskCard({ q, response, timeMs }: { q: Question; response?: Respo
 function CardsLine({ ask, family }: { ask?: AskRow; family?: FamilyRow }) {
   if (family)
     return (
-      <Link className="ask-cards" to={`/c/${family.chapter}?tab=remember&f=${encodeURIComponent(family.qid)}`}>
+      <Link className="ask-cards" to={`/bhatthi/${family.chapter}?f=${encodeURIComponent(family.qid)}`}>
         <BookOpen size={17} />
         <span>
-          <b>In To Remember:</b> {family.cards.length > 0 && `${family.cards.length} ${family.cards.length === 1 ? 'card' : 'cards'} and `}
+          <b>In Chachu ki Bhatthi:</b> {family.cards.length > 0 && `${family.cards.length} ${family.cards.length === 1 ? 'card' : 'cards'} and `}
           {family.problems.length} {family.cards.length ? (family.problems.length === 1 ? 'problem' : 'problems') : 'questions'} from this question
         </span>
       </Link>
@@ -138,7 +138,7 @@ function CardsLine({ ask, family }: { ask?: AskRow; family?: FamilyRow }) {
   if (!ask?.cardsAt || Date.now() - ask.cardsAt > 20 * 60_000) return null
   return (
     <p className="ask-cards muted small">
-      <Sparkles size={15} className="ask-spin" /> Claude is writing its cards for To Remember. You can go on.
+      <Sparkles size={15} className="ask-spin" /> Chachu is forging its questions for the Bhatthi. You can go on.
     </p>
   )
 }

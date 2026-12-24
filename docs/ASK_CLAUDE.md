@@ -29,8 +29,11 @@ normal Pro limit.
 - **Cards** (`src/ask/family.ts`, `Family.tsx`): after the solution the same chat writes a "family" for the question
   (`kagaku-cards` + JSON): questions on 1 to 4 concepts (the concept is their `topic`; until 24 Dec 2026 these were cards to read, in `db.families`) and 5 or 6 problems (`db.questions`, pack `family`, ids
   `c:<ask id>:<n>`, tag `lv:1` to `lv:4`). One family per parent; the problems of a family never get their own.
-  Shown in To Remember, practised with "From To Remember": those places in a session take the next problem at the
-  level he has by then (`takeProblem` in `engine/adaptive.ts`). When all are right the parent comes back, then the
+  They live in **Chachu ki Bhatthi** (`src/pages/Bhatthi.tsx`, `/bhatthi/<chapter>`, opened from the Practice tab), not in
+  To Remember, which is for the notes. There he chooses the toughness (levels, several at once, or automatic:
+  `takeProblem` in `engine/adaptive.ts`) and concepts or problems; `bhatthiSlots` in `engine/session.ts` gives new and
+  missed ones first. There can be thousands: they are counted from `families.brief` (`familyDigest`), never by reading them,
+  and in mixed practice they take at most a third. When all are right the parent comes back, then the
   JEE Advanced PYQ on the same idea (`nextRivals`). The solver's script checks shape, LaTeX and every number.
 - The token needs **Issues: Read and write** for `kagaku-content` (Contents: Read stays for the packs).
 - Tests: `src/ask/ask.test.ts`, `tests/e2e/ask.spec.ts` (GitHub stand-in: `src/test/fakeIssues.ts`).

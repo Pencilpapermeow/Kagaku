@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useLive } from '../db/live'
-import { BookOpen, Brain, EyeOff, Eye, Landmark, ListChecks, NotebookPen, PenLine, Play, Sparkles, StickyNote, Trash2 } from 'lucide-react'
+import { Anvil, BookOpen, Brain, EyeOff, Eye, Landmark, ListChecks, NotebookPen, PenLine, Play, Sparkles, StickyNote, Trash2 } from 'lucide-react'
 import { db, newNoteUid, type RememberRow } from '../db/db'
 import { useChapter, useChapterStats } from '../db/queries'
 import { getSubject } from '../content/syllabus'
@@ -16,9 +16,8 @@ import { GaltiList } from './Notebooks'
 import { chapterInk, createInkNote } from '../ink/store'
 import { InkCard } from '../ink/InkCard'
 import { ChapterNotes } from '../notes/NoteList'
-import { Families, useFamilies } from '../ask/Family'
 import { Drills, useDrills } from './Drills'
-import { chapterParts, isDrillPack } from '../engine/digest'
+import { chapterParts, isDrillPack, loadContent } from '../engine/digest'
 import { FAMILY_PACK } from '../ask/family'
 import { BANK_IDS, BANKS, type BankId } from '../engine/pyq'
 
@@ -47,7 +46,7 @@ export function ChapterPage() {
           { id: 'notes', label: 'Notes', badge: notesCount },
         ]}
       />
-      {tab === 'remember' && <RememberTab chapter={cid} family={params.get('f') ?? undefined} />}
+      {tab === 'remember' && <RememberTab chapter={cid} />}
       {tab === 'practice' && <PracticeTab chapter={cid} />}
       {tab === 'galti' && <GaltiList chapter={cid} />}
       {tab === 'notes' && <NotesTab chapter={cid} />}
@@ -55,8 +54,7 @@ export function ChapterPage() {
   )
 }
 
-function RememberTab({ chapter, family }: { chapter: string; family?: string }) {
-  const families = useFamilies(chapter)
+function RememberTab({ chapter }: { chapter: string }) {
   const drills = useDrills(chapter)
   const items = useLive(`remember:${chapter}`, () => db.remember.where('chapter').equals(chapter).toArray(), { heavy: true })
   const [hide, setHide] = useState(false)
@@ -67,17 +65,16 @@ function RememberTab({ chapter, family }: { chapter: string; family?: string }) 
   }, [items])
   // From top to bottom, each part as soon as it is there.
   if (!drills) return <Waiting />
-  if (items && !items.length && families && !families.rows.length && !drills.length)
+  if (items && !items.length && !drills.length)
     return (
       <Empty icon={<BookOpen />} title="Nothing to remember here yet">
-        Solve a question and tap "Ask Claude": its cards and practice problems will appear here.
+        The lessons and problems made from your notes will be here. What Chachu makes from your PYQs is under Practice, in Chachu ki Bhatthi.
       </Empty>
     )
   return (
     <div className="remember">
       {drills.length > 0 && <Drills chapter={chapter} topics={drills} />}
-      {families && families.rows.length > 0 && <Families data={families} open={family} />}
-      {(!items || !families) && <Waiting rows={3} />}
+      {!items && <Waiting rows={3} />}
       {!!items?.length && (
         <div className="remember-bar">
           <Button variant={hide ? 'primary' : 'soft'} icon={hide ? <EyeOff size={18} /> : <Eye size={18} />} onClick={() => setHide(!hide)}>
@@ -204,28 +201,34 @@ export function RememberCard({ r, hide }: { r: RememberRow; hide: boolean }) {
 function PracticeTab({ chapter }: { chapter: string }) {
   const nav = useNavigate()
   const data = useLive(`practice:${chapter}`, async () => {
-    const [parts, galti] = await Promise.all([chapterParts(chapter), db.galti.where('chapter').equals(chapter).filter((g) => g.status === 'active').count()])
+    const [parts, content, galti] = await Promise.all([chapterParts(chapter), loadContent(), db.galti.where('chapter').equals(chapter).filter((g) => g.status === 'active').count()])
     let children = 0
+    let bhatthi = 0
+    let other = 0
     let questions = 0
     let facts = 0
     const formats = new Map<QuestionFormat, number>()
     const pyq: Record<BankId, number> = { ja: 0, jm: 0 }
     const add = (f: QuestionFormat, n: number) => formats.set(f, (formats.get(f) ?? 0) + n)
     for (const { pack, d } of parts) {
-      if (pack === FAMILY_PACK || isDrillPack(pack)) children += d.ids.length
-      else questions += d.ids.length
+      if (pack === FAMILY_PACK) bhatthi += d.ids.length
+      else if (isDrillPack(pack)) children += d.ids.length
+      else {
+        questions += d.ids.length
+        other += d.bank.filter((b) => !b).length
+      }
       facts += d.facts
       d.format.forEach((f) => add(FORMATS[f], 1))
       for (const [f, n] of Object.entries(d.made)) add(f as QuestionFormat, n)
       for (const b of d.bank) if (b) pyq[BANK_IDS[b - 1]]++
     }
-    return { questions, pyq, facts, children, generated: facts + children, galti, formats: [...formats.entries()] }
+    return { questions, other, bhatthi, parents: content.families.get(chapter) ?? 0, pyq, facts, children, generated: facts + children, galti, formats: [...formats.entries()] }
   })
   const settings = useSettings()
   const level = clampLevel(settings.practiceLevels?.[levelKey([chapter])] ?? 1)
   const go = (m: string, f?: string) => nav(`/practice?c=${encodeURIComponent(chapter)}&m=${m}${f ? `&f=${f}` : ''}`)
   if (!data) return <Waiting />
-  if (!data.questions && !data.generated)
+  if (!data.questions && !data.generated && !data.bhatthi)
     return (
       <Empty icon={<ListChecks />} title="No questions yet">
         Questions for this chapter arrive with content packs. Tables and trends in "To Remember" also turn into questions automatically.
@@ -240,7 +243,7 @@ function PracticeTab({ chapter }: { chapter: string }) {
         <div>
           <b>Mixed practice</b>
           <p className="muted small">
-            {data.questions} questions + {data.generated} from To Remember
+            {[`${data.questions} questions`, data.generated && `${data.generated} from To Remember`, data.bhatthi && `${data.bhatthi} from the Bhatthi`].filter(Boolean).join(' + ')}
           </p>
         </div>
       </button>
@@ -252,10 +255,10 @@ function PracticeTab({ chapter }: { chapter: string }) {
             <span className="muted small">{data.pyq[b]} · pick your own</span>
           </button>
         ))}
-        <button type="button" className="card action" onClick={() => go('questions')} disabled={!data.questions}>
-          <Brain size={20} />
-          <b>Questions only</b>
-          <span className="muted small">{data.questions}</span>
+        <button type="button" className="card action" onClick={() => nav(`/bhatthi/${chapter}`)}>
+          <Anvil size={20} />
+          <b>Chachu ki Bhatthi</b>
+          <span className="muted small">{data.bhatthi ? `${data.bhatthi} questions from ${data.parents} ${data.parents === 1 ? 'PYQ' : 'PYQs'}` : 'Empty: ask Claude about a PYQ'}</span>
         </button>
         <button type="button" className="card action" onClick={() => go('generated')} disabled={!data.generated}>
           <Sparkles size={20} />
@@ -264,6 +267,13 @@ function PracticeTab({ chapter }: { chapter: string }) {
             {[data.children && `${data.children} ${data.children === 1 ? 'problem' : 'problems'}`, data.facts && `${data.facts} facts · Lv ${level} ${LEVEL_NAME[level]}`].filter(Boolean).join(' · ') || '0'}
           </span>
         </button>
+        {data.other > 0 && (
+          <button type="button" className="card action" onClick={() => go('other')}>
+            <Brain size={20} />
+            <b>Other questions</b>
+            <span className="muted small">{data.other} · not from PYQs</span>
+          </button>
+        )}
         <button type="button" className="card action" onClick={() => go('mistakes')} disabled={!data.galti}>
           <NotebookPen size={20} />
           <b>Only my mistakes</b>

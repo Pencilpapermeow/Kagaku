@@ -10,7 +10,7 @@ import { getSetting, setSetting, useSettings } from '../db/settings'
 import { useChapters } from '../db/queries'
 import { FORMAT_LABEL, type Question, type QuestionFormat } from '../content/schema'
 import { answerInWords, check, isEmpty, type Response, type Verdict } from '../engine/marking'
-import { buildSlots, type PracticeMode } from '../engine/session'
+import { buildSlots, type BhatthiKind, type PracticeMode } from '../engine/session'
 import { LEVEL_UP_AFTER, levelKey, materialize, repeatOf, repeatPosition, startLevel, stepLevel, type LevelState, type Slot } from '../engine/adaptive'
 import { clampLevel, LEVEL_NAME, levelOf, MAX_LEVEL, type Level } from '../engine/generate'
 import { presentQuestion } from '../engine/variants'
@@ -46,7 +46,11 @@ export function PracticePage() {
   const parent = params.get('q') ?? undefined
   const topic = params.get('t') ?? undefined
   const format = (params.get('f') as QuestionFormat) || undefined
-  const lvKey = levelKey(chapterIds)
+  // The toughness he chose in the Bhatthi stays; without a choice it climbs with him.
+  const levels = params.get('lv') ?? ''
+  const kind = (params.get('k') as BhatthiKind) || undefined
+  const fixed = mode === 'bhatthi' && !!levels
+  const lvKey = (mode === 'bhatthi' ? 'b:' : '') + levelKey(chapterIds)
   const [seed, setSeed] = useState(randomSeed)
   const [slots, setSlots] = useState<Slot[]>()
   const [failed, setFailed] = useState(false)
@@ -66,9 +70,9 @@ export function PracticePage() {
 
   useEffect(() => {
     let alive = true
-    withStorage(() => Promise.all([buildSlots({ chapters: chapterIds, mode, parent, topic, format, size: settings.practiceSize, seed }), getSetting('practiceLevels')])).then(([list, levels]) => {
+    withStorage(() => Promise.all([buildSlots({ chapters: chapterIds, mode, parent, topic, format, kind, levels: levels ? levels.split(',').map((x) => clampLevel(Number(x))) : undefined, size: settings.practiceSize, seed }), getSetting('practiceLevels')])).then(([list, reached]) => {
       if (!alive) return
-      const level = clampLevel(levels?.[lvKey] ?? 1)
+      const level = clampLevel(reached?.[lvKey] ?? 1)
       rng.current = makeRng(seed ^ 0x9e3779b9)
       shownSlot.current = undefined
       setLv(startLevel(level))
@@ -86,7 +90,7 @@ export function PracticePage() {
     return () => {
       alive = false
     }
-  }, [seed, mode, parent, topic, format, params.get('c'), settings.practiceSize])
+  }, [seed, mode, parent, topic, format, levels, kind, params.get('c'), settings.practiceSize])
 
   // Make the question for the current place when it is reached, at the level reached by then
   // (before paint, so moving on never flashes an empty screen).
@@ -109,7 +113,7 @@ export function PracticePage() {
   const bookmarked = useLiveQuery(async () => (q ? !!(await db.bookmarks.get(q.id)) : false), [q?.id], false)
   const galtiRow = useLiveQuery(async () => (q ? db.galti.get(q.id) : undefined), [q?.id])
   const meta = useLiveQuery(async () => (q ? db.qmeta.get(q.id) : undefined), [q?.id])
-  const hasFacts = useMemo(() => !!slots?.some((x) => x.type !== 'question'), [slots])
+  const hasFacts = useMemo(() => !fixed && !!slots?.some((x) => x.type !== 'question'), [slots, fixed])
 
   const submit = useCallback(async () => {
     if (!q || verdict || !slots) return
@@ -121,7 +125,7 @@ export function PracticePage() {
     setCheer(v.correct ? CHEERS[Math.floor(Math.random() * CHEERS.length)] : '')
     const slot = slots[i]
     if (slot && slot.type !== 'question') {
-      const { next, change } = stepLevel(lv, v)
+      const { next, change } = fixed ? { next: lv, change: undefined } : stepLevel(lv, v)
       setLv(next)
       if (change) {
         setPeak((p) => (next.level > p ? next.level : p))
@@ -147,7 +151,7 @@ export function PracticePage() {
     }
     const { graduated } = await withStorage(() => recordAttempt({ q, qid: q.id, verdict: v, response, mode: mode === 'mistakes' ? 'galti' : 'practice', timeMs }))
     if (graduated) toast('🎓 Graduated from the Galti Notebook!')
-  }, [q, response, verdict, mode, slots, i, lv, lvKey])
+  }, [q, response, verdict, mode, slots, i, lv, lvKey, fixed])
 
   const next = () => setI((x) => x + 1)
   const chapterName = useMemo(() => new Map(chapters.map((c) => [c.id, c.name])), [chapters])
@@ -171,7 +175,7 @@ export function PracticePage() {
     return (
       <div className="practice">
         <PracticeHeader onClose={() => goBack(nav)} progress={0} total={0} combo={0} />
-        <Empty title="Nothing to practise here">{mode === 'mistakes' ? 'No active mistakes — wonderful.' : 'Add content packs from the Update Center first.'}</Empty>
+        <Empty title="Nothing to practise here">{mode === 'mistakes' ? 'No active mistakes — wonderful.' : mode === 'bhatthi' ? 'No question of this toughness here yet. Choose another one.' : 'Add content packs from the Update Center first.'}</Empty>
       </div>
     )
 

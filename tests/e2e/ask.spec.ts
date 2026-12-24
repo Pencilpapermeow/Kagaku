@@ -106,7 +106,7 @@ test('ask Claude says what the token is missing', async ({ page }, info) => {
   await expect(page.getByRole('link', { name: 'Open Settings' })).toBeVisible()
 })
 
-test('cards from a solved question: To Remember, practice by level, then the parent and the JA one', async ({ page }, info) => {
+test('cards from a solved question: the Bhatthi, practice by level, then the parent and the JA one', async ({ page }, info) => {
   const shot = async (name: string) => {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${info.project.name}.png`, fullPage: true })
   }
@@ -120,10 +120,10 @@ test('cards from a solved question: To Remember, practice by level, then the par
   await page.getByRole('button', { name: 'Ask Claude' }).click()
   await expect.poll(() => gh.comments.length).toBe(2)
   gh.solve(() => SOLUTION)
-  await expect(page.getByText('Claude is writing its cards')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Chachu is forging its questions')).toBeVisible({ timeout: 15_000 })
   gh.cards(() => ({ ...family, ja: { qid: 'Q-two', tag: 'JA67-001' } }))
   await expect(page.locator('.ask-solution')).not.toContainText('Newton\'s relation: powers of roots')
-  await page.getByRole('link', { name: /In To Remember: 1 card and 6 problems/ }).click({ timeout: 20_000 })
+  await page.getByRole('link', { name: /In Chachu ki Bhatthi: 1 card and 6 problems/ }).click({ timeout: 20_000 })
 
   const fam = page.locator('.family')
   await expect(fam.locator('.tag-pill')).toHaveText('JM67-001')
@@ -136,10 +136,28 @@ test('cards from a solved question: To Remember, practice by level, then the par
   await noSideScroll(page)
   await shot('family-open')
 
-  // Practice → From To Remember starts with the easiest and says where it comes from.
+  // To Remember stays free for the notes; Practice → Chachu ki Bhatthi starts with the easiest.
+  await page.goto('#/c/math.quadratic?tab=remember')
+  await expect(page.getByText('Nothing to remember here yet')).toBeVisible()
+  await expect(page.locator('.family')).toHaveCount(0)
   await page.getByRole('tab', { name: /Practice/ }).or(page.getByRole('button', { name: /^Practice/ })).first().click()
-  await expect(page.getByRole('button', { name: /From To Remember/ })).toContainText('6 problems')
-  await page.getByRole('button', { name: /From To Remember/ }).click()
+  await expect(page.getByRole('button', { name: /From To Remember/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /Questions only/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Chachu ki Bhatthi/ })).toContainText('6 questions from 1 PYQ')
+  await shot('practice-tab')
+  await page.getByRole('button', { name: /Chachu ki Bhatthi/ }).click()
+  await shot('bhatthi')
+  await noSideScroll(page)
+  // The toughness he chooses: only that, and it stays chosen.
+  await page.getByRole('button', { name: /Boss/ }).click()
+  await page.getByRole('button', { name: 'Solve 1', exact: true }).click()
+  await expect(page.locator('.pcard')).toContainText('Lv 4 · Boss')
+  await expect(page.locator('.phead .lv')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Close practice' }).click()
+  await expect(page.getByRole('button', { name: /Boss/ })).toHaveAttribute('aria-pressed', 'true')
+  await shot('bhatthi-boss')
+  await page.getByRole('button', { name: /Automatic/ }).click()
+  await page.getByRole('button', { name: 'Solve 6', exact: true }).click()
   await expect(page.locator('.pcard')).toContainText('from JM67-001 · Lv 1 · Warm-up')
   await page.locator('input').first().fill('5')
   await page.getByRole('button', { name: 'Check', exact: true }).click()
@@ -148,7 +166,7 @@ test('cards from a solved question: To Remember, practice by level, then the par
   await noSideScroll(page)
 
   // The parent, with the JA one behind it.
-  await page.goto('#/c/math.quadratic?tab=remember')
+  await page.goto('#/bhatthi/math.quadratic')
   await expect(page.locator('.family-count')).toHaveText('1/6')
   await page.getByRole('button', { name: 'Open JM67-001' }).click()
   await expect(page.locator('.stem-text')).toContainText('Q-one')
@@ -173,9 +191,9 @@ test('the concept itself is asked: its questions come first, with their drawing,
   await page.getByRole('button', { name: 'Ask Claude' }).click()
   await expect.poll(() => gh.comments.length).toBe(2)
   gh.solve(() => SOLUTION)
-  await expect(page.getByText('Claude is writing its cards')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Chachu is forging its questions')).toBeVisible({ timeout: 15_000 })
   gh.cards(() => ({ v: 2, cards: [], problems: [...asks, ...family.problems] }))
-  await page.getByRole('link', { name: /In To Remember: 8 questions/ }).click({ timeout: 20_000 })
+  await page.getByRole('link', { name: /In Chachu ki Bhatthi: 8 questions/ }).click({ timeout: 20_000 })
 
   const fam = page.locator('.family')
   await expect(fam.locator('.family-title')).toContainText("Newton's relation")
