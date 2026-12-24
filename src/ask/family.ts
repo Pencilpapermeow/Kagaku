@@ -30,6 +30,8 @@ export interface ParsedFamily {
   chapter?: string
   cards: FamilyCard[]
   problems: Record<string, unknown>[]
+  /** Per problem: the seconds it deserves, as the solver judged it (0: not said). */
+  times?: number[]
   ja?: { qid: string; tag: string }
 }
 
@@ -50,7 +52,7 @@ export function parseFamily(body: string): ParsedFamily | undefined {
   })
   const ja = (j.ja ?? {}) as Record<string, unknown>
   const rival = text(ja.qid) && text(ja.tag) ? { qid: ja.qid as string, tag: ja.tag as string } : undefined
-  return { id: j.id, qid: j.qid, ja: rival, tag: text(j.tag), chapter: text(j.ch), cards, problems: Array.isArray(j.problems) ? j.problems : [] }
+  return { id: j.id, qid: j.qid, ja: rival, tag: text(j.tag), chapter: text(j.ch), cards, problems: Array.isArray(j.problems) ? j.problems : [], times: Array.isArray(j.times) ? j.times.map(Number) : undefined }
 }
 
 /** Stores a family (again, if it was sent again). False: this device doesn't know its chapter. */
@@ -62,7 +64,9 @@ export async function saveFamily(f: ParsedFamily, at: number): Promise<boolean> 
   if (!chapter) return false
   const problems = f.problems.flatMap((p, i): QuestionRow[] => {
     const { level, ...rest } = p
-    const r = zQuestion.safeParse({ ...rest, id: `c:${f.id}:${i + 1}`, chapter, verified: 'checked', tags: ['family', `lv:${clampLevel(Number(level))}`] })
+    const t = f.times?.[i]
+    const seconds = t && t >= 10 && t <= 900 ? Math.round(t) : undefined
+    const r = zQuestion.safeParse({ ...rest, ...(seconds && { seconds }), id: `c:${f.id}:${i + 1}`, chapter, verified: 'checked', tags: ['family', `lv:${clampLevel(Number(level))}`] })
     return r.success ? [{ ...(r.data as Question), packId: FAMILY_PACK, origin: 'user' }] : []
   })
   await db.transaction('rw', [db.families, db.questions, db.asks, db.digests, db.kv], async () => {

@@ -251,6 +251,11 @@
         "minimum": 1,
         "maximum": 3
        },
+       "seconds": {
+        "type": "integer",
+        "minimum": 10,
+        "maximum": 900
+       },
        "uncertain": {
         "type": "string",
         "maxLength": 500
@@ -456,6 +461,11 @@
         "minimum": 1,
         "maximum": 3
        },
+       "seconds": {
+        "type": "integer",
+        "minimum": 10,
+        "maximum": 900
+       },
        "uncertain": {
         "type": "string",
         "maxLength": 500
@@ -657,6 +667,11 @@
         "minimum": 1,
         "maximum": 3
        },
+       "seconds": {
+        "type": "integer",
+        "minimum": 10,
+        "maximum": 900
+       },
        "uncertain": {
         "type": "string",
         "maxLength": 500
@@ -808,6 +823,11 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 3
+       },
+       "seconds": {
+        "type": "integer",
+        "minimum": 10,
+        "maximum": 900
        },
        "uncertain": {
         "type": "string",
@@ -962,6 +982,11 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 3
+       },
+       "seconds": {
+        "type": "integer",
+        "minimum": 10,
+        "maximum": 900
        },
        "uncertain": {
         "type": "string",
@@ -1133,6 +1158,11 @@
         "minimum": 1,
         "maximum": 3
        },
+       "seconds": {
+        "type": "integer",
+        "minimum": 10,
+        "maximum": 900
+       },
        "uncertain": {
         "type": "string",
         "maxLength": 500
@@ -1282,6 +1312,11 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 3
+       },
+       "seconds": {
+        "type": "integer",
+        "minimum": 10,
+        "maximum": 900
        },
        "uncertain": {
         "type": "string",
@@ -1505,6 +1540,11 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 3
+       },
+       "seconds": {
+        "type": "integer",
+        "minimum": 10,
+        "maximum": 900
        },
        "uncertain": {
         "type": "string",

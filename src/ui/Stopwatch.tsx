@@ -47,8 +47,9 @@ export function clock(ms: number): string {
 }
 
 const BY_LEVEL = [60, 90, 150, 210]
-/** What the exam allows: JEE Main 180 min for 75 questions, JEE Advanced 180 min for about 50; else by level. */
-export function targetMs(q: Pick<Question, 'tags' | 'source'>): number {
+/** The time its maker gave this question; else what the exam allows: JEE Main 180 min for 75 questions, JEE Advanced 180 min for about 50; else by level. */
+export function targetMs(q: Pick<Question, 'tags' | 'source' | 'seconds'>): number {
+  if (q.seconds) return q.seconds * 1000
   const exam = q.source?.year ? q.source.exam : undefined
   if (exam === 'JEE Main' || exam === 'AIEEE') return 144_000
   if (exam === 'JEE Advanced' || exam === 'IIT-JEE') return 210_000

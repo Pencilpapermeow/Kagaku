@@ -39,7 +39,7 @@ Plain text with `$inline$` and `$$display$$` LaTeX (KaTeX), `\ce{…}` for chemi
 
 ## Questions
 
-Common fields: `chapter` (required), `stem` (required: the full question text), `id` (optional; derived from content if missing), `topic`, `image` (diagram), `passage`, `solution` (2–3 lines), `solutionImage`, `source` (`exam`, `year`, `paper`, `qno`, `label`), `verified` (`official` | `checked` | `unverified`, default `unverified`), `uncertain` (what the transcriber wasn't sure of — shown on the review screen), `tags`, `difficulty` (1–3).
+Common fields: `chapter` (required), `stem` (required: the full question text), `id` (optional; derived from content if missing), `topic`, `image` (diagram), `passage`, `solution` (2–3 lines), `solutionImage`, `source` (`exam`, `year`, `paper`, `qno`, `label`), `verified` (`official` | `checked` | `unverified`, default `unverified`), `uncertain` (what the transcriber wasn't sure of — shown on the review screen), `tags`, `difficulty` (1–3), `seconds` (10–900: the time this question deserves, the aim shown on the clock; without it the level or the exam decides).
 
 `help` ("Bachao bachao!", the open book of the question): a list of `{ title, text, image?, fold? }`, shown on a button while he solves, with the question's clock stopped. From zero to this question; `fold: true` on a part that gives the answer away. Drill packs: tag `made` = made by Claude from the notes, `keep-options` = never "None of these", `lv:1`–`lv:4` = toughness (Practice → From To Remember).
 

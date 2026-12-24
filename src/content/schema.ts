@@ -78,6 +78,8 @@ const questionBase = {
   verified: zVerified.default('unverified'),
   tags: z.array(z.string().max(60)).max(30).default([]),
   difficulty: z.number().int().min(1).max(3).optional(),
+  /** The time this question deserves, set by whoever wrote and solved it (shown as the aim on the clock). */
+  seconds: z.number().int().min(10).max(900).optional(),
   /** What the transcriber was unsure about (accuracy layer 2); shown on the review screen. */
   uncertain: z.string().max(500).optional(),
   /** "Bonus"/"Dropped" in the official key: full marks to everyone. */

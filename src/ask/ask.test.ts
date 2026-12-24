@@ -13,6 +13,7 @@ import { levelOf } from '../engine/generate'
 import { makeRng } from '../engine/rng'
 import { packMathProblems } from '../content/mathcheck'
 import { recordAttempt } from '../engine/progress'
+import { targetMs } from '../ui/Stopwatch'
 import { nextRivals } from './family'
 import { findByTag, refreshTags, tagOf } from './tags'
 
@@ -154,7 +155,7 @@ describe('cards from a solved question', () => {
     const first = (await db.questions.get(id))!
     const asks = ['statement', 'limit'].map((x) => ({ format: 'truefalse', level: 1, topic: 'The relation', stem: `Is the ${x} right?`, answer: false, solution: 'Why' }))
     const sent = gh.comments.at(-1)!
-    const body = sent.body.replace(/```json\n([\s\S]*?)\n```/, (_, j) => '```json\n' + JSON.stringify({ ...JSON.parse(j), v: 2, cards: [], problems: [...family.problems, ...asks] }) + '\n```')
+    const body = sent.body.replace(/```json\n([\s\S]*?)\n```/, (_, j) => '```json\n' + JSON.stringify({ ...JSON.parse(j), v: 2, cards: [], problems: [...family.problems, ...asks], times: [...family.problems.map(() => 0), 35, 5000] }) + '\n```')
     gh.comments.push({ ...sent, body, at: new Date(Date.now() + 5000).toISOString() })
     await poll()
     const [f] = await db.families.toArray()
@@ -164,6 +165,10 @@ describe('cards from a solved question', () => {
     expect(all).toHaveLength(8)
     expect(all.map((x) => x.topic)).toEqual(['The relation', 'The relation', ...Array(6).fill(undefined)])
     expect(all[2].id).toBe(id)
+    // The solver's own time for a question is the aim on the clock; nonsense is left out.
+    expect(all.map((x) => x.seconds)).toEqual([35, ...Array(7).fill(undefined)])
+    expect(targetMs(all[0])).toBe(35_000)
+    expect(targetMs(all[1])).toBe(60_000)
   })
   it('gives harder problems at a higher level, from the Bhatthi only', async () => {
     await send()
