@@ -21,6 +21,8 @@ export interface Settings {
   /** Chachu ki Bhatthi: the toughness he chose last (empty: automatic), and concepts or problems only. */
   bhatthiLevels: number[]
   bhatthiKind: '' | 'concept' | 'problem'
+  rememberLevels: number[]
+  rememberKind: '' | 'notes' | 'made'
   /** He tapped "Not now" on the Home install card. */
   installHintDismissed: boolean
   lastBackupAt: number
@@ -51,6 +53,8 @@ export const DEFAULT_SETTINGS: Settings = {
   practiceLevels: {},
   bhatthiLevels: [],
   bhatthiKind: '',
+  rememberLevels: [],
+  rememberKind: '',
   installHintDismissed: false,
   lastBackupAt: 0,
   installedAt: 0,

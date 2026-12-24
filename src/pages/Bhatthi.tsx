@@ -2,16 +2,17 @@
 // Raw PYQ in, tools out. There is no end to these questions, so he chooses how tough they come.
 
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Anvil, Check, Play, TrendingUp } from 'lucide-react'
+import { Anvil, Play } from 'lucide-react'
 import { useChapter } from '../db/queries'
 import { useLive } from '../db/live'
 import { setSetting, useSettings } from '../db/settings'
 import { Families, useFamilies } from '../ask/Family'
 import { loadAnswers } from '../engine/answers'
 import { chapterParts } from '../engine/digest'
-import { clampLevel, LEVEL_NAME, LEVELS, type Level } from '../engine/generate'
+import { clampLevel, LEVELS, type Level } from '../engine/generate'
 import { levelKey } from '../engine/adaptive'
-import { Bar, Button, Chip, Empty, TopBar, Waiting, cx } from '../ui/kit'
+import { Bar, Button, Chip, Empty, TopBar, Waiting } from '../ui/kit'
+import { Tough } from '../ui/Tough'
 
 const ABOUT: Record<Level, string> = {
   1: 'The bare idea, one step',
@@ -59,7 +60,6 @@ export function BhatthiPage() {
   const kind = settings.bhatthiKind
   const ofKind = all.filter((q) => !kind || q.concept === (kind === 'concept'))
   const levels = LEVELS.filter((l) => settings.bhatthiLevels.includes(l))
-  const toggle = (l: Level) => setSetting('bhatthiLevels', levels.includes(l) ? levels.filter((x) => x !== l) : [...levels, l])
   const chosen = ofKind.filter((q) => !levels.length || levels.includes(q.level))
   const right = chosen.filter((q) => q.right).length
   const now = clampLevel(settings.practiceLevels?.[`b:${levelKey([cid])}`] ?? 1)
@@ -69,31 +69,7 @@ export function BhatthiPage() {
       {bar}
       <section className="card bhatthi" aria-label="Choose the toughness">
         <h3>How tough?</h3>
-        <div className="tough-list">
-          <button type="button" className={cx('tough', !levels.length && 'on')} aria-pressed={!levels.length} onClick={() => setSetting('bhatthiLevels', [])}>
-            <span className="tough-mark">{!levels.length ? <Check size={16} /> : <TrendingUp size={16} />}</span>
-            <span className="tough-name">
-              <b>Automatic</b>
-              <span className="muted small">Two right in a row: harder. Two wrong: easier. You are at {LEVEL_NAME[now]}.</span>
-            </span>
-          </button>
-          {LEVELS.map((l) => {
-            const list = ofKind.filter((q) => q.level === l)
-            const on = levels.includes(l)
-            return (
-              <button key={l} type="button" className={cx('tough', `tough-${l}`, on && 'on')} aria-pressed={on} disabled={!list.length && !on} onClick={() => toggle(l)}>
-                <span className="tough-mark">{on ? <Check size={16} /> : l}</span>
-                <span className="tough-name">
-                  <b>{LEVEL_NAME[l]}</b>
-                  <span className="muted small">{ABOUT[l]}</span>
-                </span>
-                <span className="tough-count" aria-label={`${list.filter((q) => q.right).length} of ${list.length} right`}>
-                  {list.filter((q) => q.right).length}/{list.length}
-                </span>
-              </button>
-            )
-          })}
-        </div>
+        <Tough list={ofKind} chosen={levels} onChange={(l) => setSetting('bhatthiLevels', l)} now={now} about={ABOUT} />
         <div className="chip-row wrap">
           {KINDS.map(([id, label]) => (
             <Chip key={id} active={kind === id} onClick={() => setSetting('bhatthiKind', id)}>

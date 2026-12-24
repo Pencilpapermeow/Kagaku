@@ -20,6 +20,7 @@ import { AnswerInput } from '../../ui/answer'
 import { hasSolution, QuestionStem, Rich, SolutionBody } from '../../ui/content'
 import { Bar, Button, Empty, Sheet, Stat, Waiting, cx, formatDuration, goBack, toast } from '../../ui/kit'
 import { VerifySheet } from '../../ui/VerifySheet'
+import { clock, targetMs } from '../../ui/Stopwatch'
 import { AskAll, AskCard, TagPill } from '../../ask/AskCard'
 import { usePyqStatus } from './data'
 import { ReasonChips, report, toggleBookmark } from '../Practice'
@@ -36,11 +37,6 @@ export function PyqSolvePage() {
   const [set] = useState(loadPyqSet)
   if (!set?.ids.length) return <Navigate to="/pyq/ja" replace />
   return <Solve initial={set} />
-}
-
-function clock(ms: number) {
-  const s = Math.floor(ms / 1000)
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
 function Solve({ initial }: { initial: PyqSet }) {
@@ -171,8 +167,8 @@ function Solve({ initial }: { initial: PyqSet }) {
               <span className="pill">{FORMAT_LABEL[q.format]}</span>
               <TagPill qid={id!} />
               {q.source?.label && <span className="pill pill-accent">{q.source.label}</span>}
-              <span className={cx('pill pyq-clock', !open && time > 120_000 && 'pill-warn')} title="Time on this question">
-                <Timer size={13} /> {clock(time)}
+              <span className={cx('pill pyq-clock', !open && time > targetMs(q) && 'pill-warn')} title="Time on this question">
+                <Timer size={13} /> {clock(time)} / {clock(targetMs(q))}
               </span>
               <span className="muted small">
                 {chapter?.name}

@@ -72,6 +72,8 @@ const questionBase = {
   /** Drawings under the question, and the worked solution, as a piece of notes HTML (ui/html.ts cleans it). */
   askHtml: zMedia.optional(),
   solutionHtml: zMedia.optional(),
+  /** "Bachao bachao!": everything a beginner needs for this question, from zero. `fold`: gives the answer away. */
+  help: z.array(z.object({ title: z.string().min(1).max(160), text: zRich, image: zMedia.optional(), fold: z.boolean().optional() }).strict()).max(24).optional(),
   source: zSource.optional(),
   verified: zVerified.default('unverified'),
   tags: z.array(z.string().max(60)).max(30).default([]),

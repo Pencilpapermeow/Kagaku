@@ -113,7 +113,7 @@ test('To Remember practice: 2 right in a row raises the level; a miss shows the 
   await expect(page.locator('.stat-value', { hasText: '2 · Tricky' })).toBeVisible()
 
   // The level is remembered for the chapter.
-  await page.goto('#/c/chem.periodicity?tab=practice')
+  await page.goto('#/from-remember/chem.periodicity')
   await expect(page.getByText(/Lv 2 Tricky/)).toBeVisible()
 
   // A skipped (or wrong) answer shows the right answer and the reason, and promises a repeat.

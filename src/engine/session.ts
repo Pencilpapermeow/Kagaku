@@ -10,9 +10,10 @@ import { chapterParts, fillDigests, isDrillPack, loadContent } from './digest'
 import { nextDrill } from './drill'
 import { makeRng, shuffle, type Rng } from './rng'
 
-/** 'bhatthi': the solver's questions; 'other': questions that are no PYQ of the two banks. */
-export type PracticeMode = 'mixed' | 'questions' | 'other' | 'generated' | 'mistakes' | 'bookmarks' | 'doubtful' | 'family' | 'drill' | 'bhatthi'
-export type BhatthiKind = 'concept' | 'problem'
+/** 'bhatthi': the solver's questions; 'remember': the questions of To Remember, 'facts': its cards only; 'other': questions that are no PYQ of the two banks. */
+export type PracticeMode = 'mixed' | 'questions' | 'other' | 'generated' | 'mistakes' | 'bookmarks' | 'doubtful' | 'family' | 'drill' | 'bhatthi' | 'remember' | 'facts'
+/** Solver: concepts or problems. To Remember: the notes' own problems, or those made from them. */
+export type BhatthiKind = 'concept' | 'problem' | 'notes' | 'made'
 
 export interface SessionParams {
   chapters?: string[]
@@ -21,7 +22,7 @@ export interface SessionParams {
   parent?: string
   /** Mode 'drill': one topic of the chapter's problems. */
   topic?: string
-  /** Mode 'bhatthi': the toughness he chose (none: it climbs with him), and only concepts or only problems. */
+  /** Modes 'bhatthi' and 'remember': the toughness he chose (none: it climbs with him), and only concepts or only problems. */
   levels?: Level[]
   kind?: BhatthiKind
   format?: QuestionFormat
@@ -57,7 +58,7 @@ interface Candidate {
   family: boolean
   drill: boolean
   pyq: boolean
-  /** The solver's questions only. */
+  /** The solver's questions, and those of To Remember. */
   level?: number
   concept?: boolean
 }
@@ -155,14 +156,14 @@ export async function buildPractice(p: SessionParams): Promise<Question[]> {
  * Stored questions are picked exactly as in buildPractice.
  */
 export async function buildSlots(p: SessionParams): Promise<Slot[]> {
-  if (p.mode === 'bhatthi') return bhatthiSlots(p)
-  if (p.mode !== 'mixed' && p.mode !== 'generated') return (await buildPractice(p)).map((q) => ({ type: 'question', q }))
+  if (p.mode === 'bhatthi' || p.mode === 'remember') return toughSlots(p)
+  if (p.mode !== 'mixed' && p.mode !== 'generated' && p.mode !== 'facts') return (await buildPractice(p)).map((q) => ({ type: 'question', q }))
 
   const rng = makeRng(p.seed)
   // Problems from his solved questions wait in a pool: which one comes depends on the level by then.
   const pool: ProblemPool = { left: [] }
   const [answers, galti] = await Promise.all([loadAnswers(), activeGalti()])
-  let stored = (await candidates(p.chapters)).filter((c) => (!p.format || c.format === p.format) && (p.mode === 'mixed' || c.drill))
+  let stored = (p.mode === 'facts' ? [] : await candidates(p.chapters)).filter((c) => (!p.format || c.format === p.format) && (p.mode === 'mixed' || c.drill))
   // There are hundreds of sir's problems, and of the solver's: in a mixed session each takes at most a third of the places.
   const places = p.mode === 'mixed' ? Math.ceil(p.size / 3) : p.size * 2
   for (const kind of ['drill', 'family'] as const) {
@@ -232,14 +233,14 @@ const best = (list: Candidate[], n: number, rng: Rng, answers: Answers, galti: S
     .map((x) => x.c)
 
 /**
- * Chachu ki Bhatthi: new ones and missed ones first, so every session goes on where the last one
+ * Chachu ki Bhatthi, and the questions of To Remember with all topics mixed: new ones and missed ones first, so every session goes on where the last one
  * stopped. With a toughness chosen, only that, from the easier to the harder; without, all places
  * share a pool and the next one is taken at the level he has by then.
  */
-async function bhatthiSlots(p: SessionParams): Promise<Slot[]> {
+async function toughSlots(p: SessionParams): Promise<Slot[]> {
   const rng = makeRng(p.seed)
   const [answers, galti, all] = await Promise.all([loadAnswers(), activeGalti(), candidates(p.chapters)])
-  const list = all.filter((c) => c.family && (!p.format || c.format === p.format) && (!p.kind || c.concept === (p.kind === 'concept')))
+  const list = all.filter((c) => c[p.mode === 'remember' ? 'drill' : 'family'] && (!p.format || c.format === p.format) && (!p.kind || c.concept === (p.kind === 'concept' || p.kind === 'made')))
   if (p.levels?.length) {
     const chosen = best(list.filter((c) => p.levels!.includes(c.level as Level)), p.size, rng, answers, galti)
     const read = await readFixed(chosen.map((c) => c.id))

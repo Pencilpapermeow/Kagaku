@@ -6,6 +6,7 @@ import { HomePage } from './pages/Home'
 import { SubjectPage } from './pages/Subject'
 import { ChapterPage } from './pages/Chapter'
 import { BhatthiPage } from './pages/Bhatthi'
+import { FromRememberPage } from './pages/FromRemember'
 import { PracticePage } from './pages/Practice'
 import { TestsPage } from './pages/Tests'
 import { TestBuilderPage } from './pages/TestBuilder'
@@ -125,6 +126,7 @@ export function App() {
           <Route path="/s/:subject" element={<SubjectPage />} />
           <Route path="/c/:chapter" element={<ChapterPage />} />
           <Route path="/bhatthi/:chapter" element={<BhatthiPage />} />
+          <Route path="/from-remember/:chapter" element={<FromRememberPage />} />
           <Route path="/pyq/:bank" element={<PyqPage />} />
           <Route path="/pyq/:bank/c/:chapter" element={<PyqListPage />} />
           <Route path="/pyq/:bank/y/:year" element={<PyqListPage />} />

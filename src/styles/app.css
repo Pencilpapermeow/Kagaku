@@ -4283,3 +4283,88 @@ button.chapter-row {
   display: grid;
   gap: 4px;
 }
+
+/* ---------- the clock while solving, and "Bachao bachao!" ---------- */
+.clock {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.clock span {
+  color: var(--text-3);
+}
+.clock.late {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.summary-time {
+  text-align: center;
+}
+.bachao-btn {
+  float: right;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  margin: -6px -4px 8px 10px;
+  padding: 6px 14px;
+  border: 1.5px solid color-mix(in srgb, var(--bad) 45%, transparent);
+  border-radius: 999px;
+  background: var(--bad-soft);
+  color: var(--bad);
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+.bachao {
+  display: grid;
+  gap: 16px;
+  font-size: 1.08rem;
+}
+.bachao-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.bachao-part {
+  padding: 14px 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: 16px;
+  background: var(--surface);
+  line-height: 1.8;
+}
+.bachao-part h3,
+.bachao-part summary {
+  margin: 0 0 8px;
+  font-size: 1.16rem;
+  line-height: 1.4;
+  font-weight: 750;
+}
+.bachao-part summary {
+  margin: 0;
+  cursor: pointer;
+  min-height: 28px;
+}
+.bachao-part[open] summary {
+  margin-bottom: 8px;
+}
+.bachao-part.fold {
+  border-style: dashed;
+  border-color: var(--line);
+}
+.bachao-part img.media {
+  display: block;
+  max-width: min(100%, 420px);
+  margin: 10px auto 0;
+  background: #fff;
+  border-radius: 10px;
+  padding: 6px;
+}

@@ -1,6 +1,6 @@
 // Practice: the cute, light mood. Big option cards, small animations, a combo streak.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from '../db/live'
 import { Bookmark, BookmarkCheck, Flag, Flame, PartyPopper, RotateCcw, ShieldCheck, Swords, X } from 'lucide-react'
@@ -22,6 +22,8 @@ import { AnswerInput } from '../ui/answer'
 import { hasSolution, QuestionStem, Rich, SolutionBody } from '../ui/content'
 import { Bar, Button, Chip, Empty, Stat, Waiting, cx, formatDuration, goBack, toast } from '../ui/kit'
 import { VerifySheet } from '../ui/VerifySheet'
+import { BachaoButton, BachaoSheet, hasHelp } from '../ui/Bachao'
+import { ClockPill, targetMs, useStopwatch } from '../ui/Stopwatch'
 import { AskCard, TagPill } from '../ask/AskCard'
 import { openRivals } from '../ask/Family'
 import { familyOf, isFamilyId, nextRivals } from '../ask/family'
@@ -49,8 +51,8 @@ export function PracticePage() {
   // The toughness he chose in the Bhatthi stays; without a choice it climbs with him.
   const levels = params.get('lv') ?? ''
   const kind = (params.get('k') as BhatthiKind) || undefined
-  const fixed = mode === 'bhatthi' && !!levels
-  const lvKey = (mode === 'bhatthi' ? 'b:' : '') + levelKey(chapterIds)
+  const fixed = (mode === 'bhatthi' || mode === 'remember') && !!levels
+  const lvKey = (mode === 'bhatthi' ? 'b:' : mode === 'remember' ? 'r:' : '') + levelKey(chapterIds)
   const [seed, setSeed] = useState(randomSeed)
   const [slots, setSlots] = useState<Slot[]>()
   const [failed, setFailed] = useState(false)
@@ -64,7 +66,8 @@ export function PracticePage() {
   const [peak, setPeak] = useState<Level>(1)
   const [verifyOpen, setVerifyOpen] = useState(false)
   const [cheer, setCheer] = useState('')
-  const started = useRef(Date.now())
+  const [help, setHelp] = useState(false)
+  const watch = useStopwatch(!!q && !verdict && !help)
   const rng = useRef(makeRng(seed ^ 0x9e3779b9))
   const shownSlot = useRef<Slot>(undefined)
 
@@ -107,7 +110,8 @@ export function PracticePage() {
     setQ(presentQuestion(made, rng.current, { noneOfTheseRate: settings.noneOfTheseRate }))
     setResponse(undefined)
     setVerdict(undefined)
-    started.current = Date.now()
+    setHelp(false)
+    watch.reset()
   }, [slots, i])
 
   const bookmarked = useLiveQuery(async () => (q ? !!(await db.bookmarks.get(q.id)) : false), [q?.id], false)
@@ -118,7 +122,7 @@ export function PracticePage() {
   const submit = useCallback(async () => {
     if (!q || verdict || !slots) return
     const v = check(q, response)
-    const timeMs = Date.now() - started.current
+    const timeMs = watch.ms
     setVerdict(v)
     setDone((d) => [...d, { q, verdict: v, timeMs }])
     setCombo((c) => (v.correct ? c + 1 : 0))
@@ -154,6 +158,7 @@ export function PracticePage() {
   }, [q, response, verdict, mode, slots, i, lv, lvKey, fixed])
 
   const next = () => setI((x) => x + 1)
+  const closeHelp = useCallback(() => setHelp(false), [])
   const chapterName = useMemo(() => new Map(chapters.map((c) => [c.id, c.name])), [chapters])
 
   if (!slots)
@@ -208,8 +213,10 @@ export function PracticePage() {
         total={slots.length}
         combo={combo}
         level={hasFacts ? lv : undefined}
+        clock={<ClockPill watch={watch} target={targetMs(q)} />}
       />
       <div className={cx('pcard', verdict && (verdict.correct ? 'is-right' : 'is-wrong'))} key={q.id + i}>
+        {hasHelp(q) && <BachaoButton onClick={() => setHelp(true)} />}
         <div className="pcard-meta">
           <span className="pill">{FORMAT_LABEL[q.format]}</span>
           <TagPill qid={q.id} />
@@ -295,6 +302,7 @@ export function PracticePage() {
           </div>
         )}
       </footer>
+      {hasHelp(q) && <BachaoSheet q={q} open={help} onClose={closeHelp} />}
       <VerifySheet
         open={verifyOpen}
         onClose={() => setVerifyOpen(false)}
@@ -306,7 +314,7 @@ export function PracticePage() {
   )
 }
 
-function PracticeHeader({ onClose, progress, total, combo, level }: { onClose: () => void; progress: number; total: number; combo: number; level?: LevelState }) {
+function PracticeHeader({ onClose, progress, total, combo, level, clock }: { onClose: () => void; progress: number; total: number; combo: number; level?: LevelState; clock?: ReactNode }) {
   return (
     <header className="phead">
       <button type="button" className="icon-btn" aria-label="Close practice" onClick={onClose}>
@@ -320,6 +328,7 @@ function PracticeHeader({ onClose, progress, total, combo, level }: { onClose: (
             Array.from({ length: LEVEL_UP_AFTER }, (_, k) => <i key={k} className={k < level.rightRun ? 'on' : undefined} />)}
         </div>
       )}
+      {clock}
       <div className={cx('combo', combo >= 3 && 'hot')} aria-label={`${combo} in a row`}>
         <Flame size={18} />
         <b>{combo}</b>
@@ -373,6 +382,7 @@ function Summary({ done, peak, onAgain, onMistakes, onExit, parent }: { done: Do
   const nav = useNavigate()
   const rivals = useLiveQuery(async () => (parent ? nextRivals(parent) : []), [parent], [])
 
+  const late = done.filter((d) => d.timeMs > targetMs(d.q)).length
   const right = done.filter((d) => d.verdict.correct).length
   const attempted = done.filter((d) => d.verdict.attempted).length
   const fight = right === done.length && rivals.length > 0
@@ -389,8 +399,10 @@ function Summary({ done, peak, onAgain, onMistakes, onExit, parent }: { done: Do
         <Stat label="Correct" value={`${right}/${done.length}`} tone="good" />
         <Stat label="Accuracy" value={`${pct}%`} tone="accent" />
         <Stat label="Time" value={formatDuration(time)} />
+        {done.length > 0 && <Stat label="Per question" value={formatDuration(time / done.length)} />}
         {peak && <Stat label="Top level" value={`${peak} · ${LEVEL_NAME[peak]}`} tone="accent" />}
       </div>
+      {done.length > 0 && <p className="muted small summary-time">{late ? `${late} of ${done.length} took longer than the aim.` : 'Every question within the aim.'}</p>}
       <div className="summary-actions">
         {fight && (
           <Button variant="primary" size="lg" icon={<Swords size={18} />} onClick={() => openRivals(nav, rivals)}>

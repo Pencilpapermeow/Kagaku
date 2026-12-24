@@ -13,8 +13,8 @@ import { factsOf, generateFrom, levelOf } from './generate'
 import type { FamilyRow } from '../ask/types'
 import { makeRng } from './rng'
 
-/** Raise it when a digest gets something new: old ones are then made again. */
-const VERSION = 1
+/** Raise it when a digest gets something new: old ones are then made again (2: levels of the questions in To Remember). */
+const versionOf = (id: string) => (isDrillPack(id) ? 2 : 1)
 /** Written one by one by the app itself; they have no row in `packs`. */
 const OWN_PACKS = ['user', 'family']
 /** Made from solved questions. There can be very many: counted from their families, not read one by one. */
@@ -34,7 +34,7 @@ export interface ChapterDigest {
   /** RA sir's problems only: topic names, and which one each problem belongs to. */
   topics?: string[]
   topic?: Uint16Array
-  /** The solver's questions only (Chachu ki Bhatthi): level 1–4, and 1 if it asks a concept. */
+  /** Level 1–4 (drill and solver's questions), and 1 if it asks a concept (solver) or was made from the notes (drill). */
   level?: Uint8Array
   concept?: Uint8Array
   remember: number
@@ -105,14 +105,19 @@ export function digestOf(id: string, at: number, questions: QuestionIn[], rememb
       format: Uint8Array.from(list, (q) => FORMATS.indexOf(q.format)),
       year: Uint16Array.from(list, (q) => q.source?.year ?? 0),
       bank: Uint8Array.from(list, (q) => (q.source?.year ? BANK_NO.findIndex((b) => (BANK_EXAMS[b] as readonly string[]).includes(q.source?.exam ?? '')) + 1 : 0)),
-      ...(topics && { topics, topic: Uint16Array.from(list, (q) => topics.indexOf(q.topic ?? '')) }),
+      ...(topics && {
+        topics,
+        topic: Uint16Array.from(list, (q) => topics.indexOf(q.topic ?? '')),
+        level: Uint8Array.from(list, (q) => levelOf(q as Question) ?? 1),
+        concept: Uint8Array.from(list, (q) => (q.tags.includes('made') ? 1 : 0)),
+      }),
       remember: items.length,
       facts: items.reduce((n, r) => n + factsOf(r).length, 0),
       made,
     }
   }
   const care = (x: { verified: string; uncertain?: string }) => x.verified === 'unverified' || !!x.uncertain
-  return { id, v: VERSION, at, chapters, careQ: questions.filter(care).map((q) => q.id), careR: remember.filter(care).map((r) => r.id), rem: remember.map((r) => r.id), questions: questions.length }
+  return { id, v: versionOf(id), at, chapters, careQ: questions.filter(care).map((q) => q.id), careR: remember.filter(care).map((r) => r.id), rem: remember.map((r) => r.id), questions: questions.length }
 }
 
 /** Say that questions or cards changed. Call it inside the transaction that wrote them (with `db.kv`). */
@@ -159,7 +164,7 @@ async function read(of: KagakuDB): Promise<Content> {
   if (have) for (const id of [...have.keys()].filter((id) => !keys.includes(id))) have.delete(id)
   const current = (id: string, at: number) => {
     const d = have?.get(id)
-    return d && d.v === VERSION && d.at === at ? d : undefined
+    return d && d.v === versionOf(id) && d.at === at ? d : undefined
   }
   const stale = packs.filter((p) => !current(p.id, p.importedAt)).map((p) => p.id)
   if (!have || stale.length > 20) have = new Map((await of.digests.toArray()).map((d) => [d.id, d]))
@@ -219,7 +224,7 @@ async function familyDigest(of: KagakuDB, families: FamilyRow[]): Promise<Digest
         facts: 0,
         made: {},
       }
-  return { id: FAMILY, v: VERSION, at: 0, chapters, careQ: [], careR: [], rem: [], questions: families.reduce((n, f) => n + f.problems.length, 0) }
+  return { id: FAMILY, v: versionOf(FAMILY), at: 0, chapters, careQ: [], careR: [], rem: [], questions: families.reduce((n, f) => n + f.problems.length, 0) }
 }
 
 /** One chapter. Right even while other packs still wait for their digest. */
@@ -254,7 +259,7 @@ export function fillDigests(): Promise<void> {
 async function fill() {
   const of = db
   const [packs, rows] = await Promise.all([of.packs.toArray(), of.digests.toArray()])
-  const have = new Map(rows.filter((r) => r.v === VERSION).map((r) => [r.id, r.at]))
+  const have = new Map(rows.filter((r) => r.v === versionOf(r.id)).map((r) => [r.id, r.at]))
   const todo = packs.filter((p) => have.get(p.id) !== p.importedAt).map((p) => p.id)
   const gone = rows.map((r) => r.id).filter((id) => !OWN_PACKS.includes(id) && !packs.some((p) => p.id === id))
   for (const id of todo) {

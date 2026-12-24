@@ -9,7 +9,7 @@ const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 function inlineMarkup(s: string): string {
   return escapeHtml(s)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/(^|[^*])\*([^*\n]+?)\*(?!\*)/g, '$1<em>$2</em>')
+    .replace(/(^|[^*])\*([^*\n\uE000]+?)\*(?!\*)/g, '$1<em>$2</em>')
     .replace(/\n/g, '<br>')
 }
 
@@ -80,9 +80,12 @@ export function segment(src: string): Seg[] {
 
 export function renderRich(src: string | undefined): string {
   if (!src) return ''
-  return segment(src)
-    .map((s) => (s.math ? renderMath(s.tex, s.display) : inlineMarkup(s.text)))
+  // Maths waits outside as a mark, so that **bold words with $x$ in them** stay one piece.
+  const maths: string[] = []
+  const text = segment(src)
+    .map((s) => (s.math ? `\uE000${maths.push(renderMath(s.tex, s.display)) - 1}\uE001` : s.text))
     .join('')
+  return inlineMarkup(text).replace(/\uE000(\d+)\uE001/g, (_, i) => maths[Number(i)])
 }
 
 /** Plain text for search and sharing: math is kept as its LaTeX source. */

@@ -24,4 +24,9 @@ describe('rich text', () => {
   it('handles bold and italic', () => {
     expect(renderRich('**bold** and *it*')).toBe('<strong>bold</strong> and <em>it</em>')
   })
+  it('keeps bold in one piece when there is maths inside', () => {
+    const h = renderRich('**Case $x=1$:** done, 2 * $y$ * 3')
+    expect(h).toMatch(/^<strong>Case .*katex.*:<\/strong> done, 2 \* /)
+    expect(h).not.toContain('**')
+  })
 })

@@ -56,3 +56,53 @@ test('sir ke sawaal: in order, checked by the app, wrong ones come back', async 
   await expect(box.getByRole('button', { name: 'Continue' })).toBeVisible()
   await expect(box.locator('.drill-row.now')).toContainText('First topic')
 })
+
+test('Bachao bachao, the clock, and To Remember questions by level', async ({ page }) => {
+  const own = (n: number, lv: number, made: boolean) => ({
+    ...q(n, 'Topic'),
+    askHtml: undefined,
+    solutionHtml: undefined,
+    solution: `Because ${n}.`,
+    tags: ['drill', `lv:${lv}`, `n:000${n}`, ...(made ? ['made'] : [])],
+    help: [
+      { title: 'From zero: what is $x$?', text: 'A **letter $x$ for** a number.' },
+      { title: 'Every option', text: 'This gives it away.', fold: true },
+    ],
+  })
+  const pack = { format: 'kagaku-pack', version: 1, id: 'drill-chem-goc', title: 'Synthetic problems', createdAt: '2026-12-24', questions: [own(1, 1, true), own(2, 2, false), own(3, 2, true)] }
+  await page.goto('#/update')
+  await page.locator('input[type=file]').setInputFiles({ name: 'd.kagaku', mimeType: 'application/zip', buffer: Buffer.from(zipSync({ 'pack.json': strToU8(JSON.stringify(pack)) })) })
+  await page.getByRole('button', { name: 'Add to Kagaku' }).click()
+  await expect(page.getByRole('button', { name: 'Remove Synthetic problems' })).toBeVisible()
+
+  await page.goto('#/c/chem.goc?tab=practice')
+  await page.getByRole('button', { name: /From To Remember/ }).click()
+  await expect(page.locator('.tough-1')).toContainText('0/1')
+  await page.locator('.tough-2').click()
+  await expect(page.getByRole('button', { name: 'Solve 2' })).toBeVisible()
+  await page.getByRole('button', { name: /Made by Claude/ }).click()
+  await page.getByRole('button', { name: 'Solve 1' }).click()
+
+  await expect(page.getByText('Problem 3: how many dots?')).toBeVisible()
+  const clock = page.getByRole('timer', { name: 'Time on this question' })
+  await expect(clock).toContainText('/ 1:30')
+  await expect(clock).toContainText('0:01')
+  await page.getByRole('button', { name: 'Bachao bachao!' }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByText('From zero: what is')).toBeVisible()
+  await expect(sheet.locator('strong .katex')).toBeVisible()
+  await expect(sheet.getByText('This gives it away.')).toBeHidden()
+  await sheet.getByText('Every option').click()
+  await expect(sheet.getByText('This gives it away.')).toBeVisible()
+  await expect(sheet.getByText('Because 3.')).toBeHidden()
+  // The clock of the question stands still while he reads.
+  const before = await clock.textContent()
+  await page.waitForTimeout(2200)
+  expect(await clock.textContent()).toBe(before)
+  await sheet.getByRole('button', { name: /ab main karunga/ }).click()
+  await page.getByPlaceholder('Enter an integer').fill('3')
+  await page.getByRole('button', { name: 'Check' }).click()
+  await expect(page.locator('.feedback.good')).toBeVisible()
+  await page.getByRole('button', { name: 'Finish' }).click()
+  await expect(page.getByText('Per question')).toBeVisible()
+})

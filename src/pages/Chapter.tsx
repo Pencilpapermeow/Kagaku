@@ -6,9 +6,6 @@ import { db, newNoteUid, type RememberRow } from '../db/db'
 import { useChapter, useChapterStats } from '../db/queries'
 import { getSubject } from '../content/syllabus'
 import { FORMATS, FORMAT_LABEL, type QuestionFormat } from '../content/schema'
-import { LEVEL_NAME, clampLevel } from '../engine/generate'
-import { levelKey } from '../engine/adaptive'
-import { useSettings } from '../db/settings'
 import { Button, Chip, Empty, Tabs, TopBar, Waiting, cx, toast } from '../ui/kit'
 import { MathBlock, MediaImage, Rich } from '../ui/content'
 import { SUBJECT_COLOR } from './Home'
@@ -224,8 +221,6 @@ function PracticeTab({ chapter }: { chapter: string }) {
     }
     return { questions, other, bhatthi, parents: content.families.get(chapter) ?? 0, pyq, facts, children, generated: facts + children, galti, formats: [...formats.entries()] }
   })
-  const settings = useSettings()
-  const level = clampLevel(settings.practiceLevels?.[levelKey([chapter])] ?? 1)
   const go = (m: string, f?: string) => nav(`/practice?c=${encodeURIComponent(chapter)}&m=${m}${f ? `&f=${f}` : ''}`)
   if (!data) return <Waiting />
   if (!data.questions && !data.generated && !data.bhatthi)
@@ -260,11 +255,11 @@ function PracticeTab({ chapter }: { chapter: string }) {
           <b>Chachu ki Bhatthi</b>
           <span className="muted small">{data.bhatthi ? `${data.bhatthi} questions from ${data.parents} ${data.parents === 1 ? 'PYQ' : 'PYQs'}` : 'Empty: ask Claude about a PYQ'}</span>
         </button>
-        <button type="button" className="card action" onClick={() => go('generated')} disabled={!data.generated}>
+        <button type="button" className="card action" onClick={() => nav(`/from-remember/${chapter}`)} disabled={!data.generated}>
           <Sparkles size={20} />
           <b>From To Remember</b>
           <span className="muted small">
-            {[data.children && `${data.children} ${data.children === 1 ? 'problem' : 'problems'}`, data.facts && `${data.facts} facts · Lv ${level} ${LEVEL_NAME[level]}`].filter(Boolean).join(' · ') || '0'}
+            {[data.children && `${data.children} ${data.children === 1 ? 'problem' : 'problems'}`, data.facts && `${data.facts} facts`, data.children && 'choose the level'].filter(Boolean).join(' · ') || '0'}
           </span>
         </button>
         {data.other > 0 && (
