@@ -4325,6 +4325,8 @@ button.chapter-row {
 }
 .bachao {
   display: grid;
+  /* a wide drawing scrolls inside its own part; it never widens the sheet */
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   font-size: 1.08rem;
 }
@@ -4435,7 +4437,7 @@ button.chapter-row {
 .nhtml .scene .row {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: safe center;
   gap: 12px 24px;
 }
 .nhtml .tbw {
