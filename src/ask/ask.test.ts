@@ -379,4 +379,12 @@ describe('tags', () => {
     expect(await findByTag('jm19-9')).toBeUndefined()
     expect(await findByTag('current')).toBeUndefined()
   })
+  it('a question moved to its right chapter is found by its new and by its old tag', async () => {
+    gh.files['tags.json'] = { v: 1, tags: { JM06: ['~jm-1', 'jm-2'], JM19: ['x', 'jm-1'] } }
+    await refreshTags(true)
+    expect(await tagOf('jm-1')).toBe('JM19-002')
+    expect(await tagOf('jm-2')).toBe('JM06-002')
+    expect(await findByTag('jm06-1')).toBe('jm-1')
+    expect(await findByTag('jm19-2')).toBe('jm-1')
+  })
 })
