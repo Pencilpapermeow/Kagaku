@@ -62,7 +62,8 @@ export function NotesLibrary() {
     for (const d of docs ?? []) by.set(d.chapterIds[0], [...(by.get(d.chapterIds[0]) ?? []), d])
     return SUBJECTS.map((s) => {
       const list = chapters.filter((c) => c.subject === s.id && by.has(c.id)).map((c) => ({ id: c.id, name: c.name, docs: by.get(c.id)! }))
-      return { ...s, list, count: list.reduce((n, c) => n + c.docs.length, 0) }
+      // Chapters, not pages: GOC alone has a page for every lecture.
+      return { ...s, list, count: list.length }
     }).filter((s) => s.count)
   }, [docs, chapters])
   if (!docs) return <Waiting />
@@ -79,7 +80,7 @@ export function NotesLibrary() {
     <section className="ja-notes library" aria-label="JA notes">
       <div className="chip-row wrap">
         <Chip active={!chosen} onClick={() => setSetting('notesSubject', '')}>
-          All · {docs.length}
+          All · {subjects.reduce((n, s) => n + s.count, 0)}
         </Chip>
         {subjects.map((s) => (
           <Chip key={s.id} active={chosen === s.id} onClick={() => setSetting('notesSubject', s.id)}>

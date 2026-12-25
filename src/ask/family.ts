@@ -8,7 +8,6 @@ import { db, type QuestionRow } from '../db/db'
 import { zQuestion, type Question } from '../content/schema'
 import { clampLevel } from '../engine/generate'
 import { briefOf, touchContent } from '../engine/digest'
-import { isDrillId } from '../engine/drillIds'
 import type { FamilyCard, FamilyRow } from './types'
 
 export const FAMILY_PACK = 'family'
@@ -16,10 +15,11 @@ export const FAMILY_PACK = 'family'
 /** "c:<ask id>:<n>" */
 export const isFamilyId = (qid: string) => qid.startsWith('c:')
 
-/** Cards are made once per question, and never from a card's own problem. A question of his notes gets
- *  some only when he asks for them: its chapter already asks every concept. */
-export async function wantsCards(qid: string): Promise<boolean> {
-  return !isFamilyId(qid) && !isDrillId(qid) && !(await db.families.where('qid').equals(qid).count())
+/** One part of an open book ("Bachao bachao!"). */
+export interface BookPart {
+  title: string
+  text: string
+  image?: string
 }
 
 const CARDS = /<!-- kagaku-cards -->\s*```json\n([\s\S]*?)\n```/
@@ -34,7 +34,22 @@ export interface ParsedFamily {
   problems: Record<string, unknown>[]
   /** Per problem: the seconds it deserves, as the solver judged it (0: not said). */
   times?: number[]
+  /** Concept → its open book from zero. Written once, shown in the Bachao of every question that stands on it. */
+  books?: Record<string, BookPart[]>
   ja?: { qid: string; tag: string }
+}
+
+function parseBooks(v: unknown): Record<string, BookPart[]> | undefined {
+  if (!v || typeof v !== 'object') return undefined
+  return Object.fromEntries(
+    Object.entries(v as Record<string, unknown>).map(([concept, parts]) => [
+      concept,
+      (Array.isArray(parts) ? parts : []).flatMap((p: Record<string, unknown>): BookPart[] => {
+        const [title, body] = [text(p.title), text(p.text)]
+        return title && body ? [{ title, text: body, ...(text(p.image) && { image: p.image as string }) }] : []
+      }),
+    ]),
+  )
 }
 
 export function parseFamily(body: string): ParsedFamily | undefined {
@@ -54,7 +69,13 @@ export function parseFamily(body: string): ParsedFamily | undefined {
   })
   const ja = (j.ja ?? {}) as Record<string, unknown>
   const rival = text(ja.qid) && text(ja.tag) ? { qid: ja.qid as string, tag: ja.tag as string } : undefined
-  return { id: j.id, qid: j.qid, ja: rival, tag: text(j.tag), chapter: text(j.ch), cards, problems: Array.isArray(j.problems) ? j.problems : [], times: Array.isArray(j.times) ? j.times.map(Number) : undefined }
+  return { id: j.id, qid: j.qid, ja: rival, tag: text(j.tag), chapter: text(j.ch), books: parseBooks(j.books), cards, problems: Array.isArray(j.problems) ? j.problems : [], times: Array.isArray(j.times) ? j.times.map(Number) : undefined }
+}
+
+/** "Bachao bachao!" of one question: the book of its concept (of every concept, for a problem that says none), then how to think here. */
+function bachao(books: ParsedFamily['books'], topic: string | undefined, think: string | undefined): BookPart[] {
+  const parts = topic ? (books?.[topic] ?? []) : Object.values(books ?? {}).flat()
+  return [...parts, ...(think ? [{ title: 'Is sawaal ko kaise sochein', text: think }] : [])].slice(0, 24)
 }
 
 /** Stores a family (again, if it was sent again). False: this device doesn't know its chapter. */
@@ -65,10 +86,11 @@ export async function saveFamily(f: ParsedFamily, at: number): Promise<boolean> 
   const chapter = f.chapter ?? parent?.chapter ?? (await db.questions.get(f.qid))?.chapter
   if (!chapter) return false
   const problems = f.problems.flatMap((p, i): QuestionRow[] => {
-    const { level, ...rest } = p
+    const { level, think, ...rest } = p
+    const help = bachao(f.books, text(p.topic), text(think))
     const t = f.times?.[i]
     const seconds = t && t >= 10 && t <= 900 ? Math.round(t) : undefined
-    const r = zQuestion.safeParse({ ...rest, ...(seconds && { seconds }), id: `c:${f.id}:${i + 1}`, chapter, verified: 'checked', tags: ['family', `lv:${clampLevel(Number(level))}`] })
+    const r = zQuestion.safeParse({ ...rest, ...(seconds && { seconds }), ...(help.length && { help }), id: `c:${f.id}:${i + 1}`, chapter, verified: 'checked', tags: ['family', `lv:${clampLevel(Number(level))}`] })
     return r.success ? [{ ...(r.data as Question), packId: FAMILY_PACK, origin: 'user' }] : []
   })
   await db.transaction('rw', [db.families, db.questions, db.asks, db.digests, db.kv], async () => {

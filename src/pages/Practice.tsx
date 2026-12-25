@@ -25,6 +25,7 @@ import { VerifySheet } from '../ui/VerifySheet'
 import { BachaoButton, BachaoSheet, hasHelp } from '../ui/Bachao'
 import { ClockPill, targetMs, useStopwatch } from '../ui/Stopwatch'
 import { AskCard, TagPill } from '../ask/AskCard'
+import { ThaaliBar } from '../ask/Thaali'
 import { openRivals } from '../ask/Family'
 import { familyOf, isFamilyId, nextRivals } from '../ask/family'
 import { isDrill } from '../engine/drill'
@@ -274,6 +275,7 @@ export function PracticePage() {
       )}
 
       <footer className="pfoot">
+        <ThaaliBar />
         <div className="pfoot-tools">
           <button type="button" className="icon-btn" aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark'} onClick={() => toggleBookmark(q, bookmarked)}>
             {bookmarked ? <BookmarkCheck size={20} /> : <Bookmark size={20} />}

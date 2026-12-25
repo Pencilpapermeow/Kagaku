@@ -21,6 +21,21 @@ export interface HisSolution {
   remark?: string
 }
 
+/** Something taught from zero because he asked for it; for a thaali the part that all its questions share. */
+export interface Lesson {
+  title: string
+  text: string
+  figure?: string
+}
+
+/** The thaali a question was sent in: several questions, one message. */
+export interface ThaaliRef {
+  id: string
+  /** Its place, from 1. */
+  n: number
+  of: number
+}
+
 export interface ClaudeSolution {
   id: string
   qid: string
@@ -34,6 +49,11 @@ export interface ClaudeSolution {
   methods: SolutionMethod[]
   saved?: string
   note?: string
+  lesson?: Lesson
+  /** Id of the thaali it came in. */
+  thaali?: string
+  /** Its place there, from 1. */
+  place?: number
   /** His own way, kept under the question as "Uttam bachwa ka solution". */
   his?: HisSolution
   /** He asked for more questions: they will come although this one has its family. */
@@ -88,6 +108,7 @@ export interface AskRow {
   status: 'sending' | 'waiting' | 'done'
   /** Comments still to be posted, in order (pictures first, the question last). */
   outbox: string[]
+  thaali?: string
   sentAt?: number
   /** How many times a new chat was called for it. */
   rings: number

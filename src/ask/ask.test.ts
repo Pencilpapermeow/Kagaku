@@ -4,7 +4,7 @@ import { setSetting } from '../db/settings'
 import type { Question } from '../content/schema'
 import { fakeIssues } from '../test/fakeIssues'
 import { askText, buildAsk, hisAnswer, withShownLetters } from './build'
-import { askClaude, flush, hisWays, parseSolution, poll, ringAgain } from './engine'
+import { askClaude, flush, hisWays, parseSolution, poll, ringAgain, sendThaali } from './engine'
 import family from '../test/family.json'
 import { buildPractice, buildSlots, pickTestQuestions, type SessionParams } from '../engine/session'
 import { chapterParts, touchContent } from '../engine/digest'
@@ -14,7 +14,8 @@ import { makeRng } from '../engine/rng'
 import { packMathProblems } from '../content/mathcheck'
 import { recordAttempt } from '../engine/progress'
 import { targetMs } from '../ui/Stopwatch'
-import { nextRivals, wantsCards } from './family'
+import { nextRivals } from './family'
+import { addToThaali, emptyThaali, MAX_THAALI, removeFromThaali, sentThaalis, served } from './thaali'
 import { findByTag, refreshTags, tagOf } from './tags'
 
 const q = {
@@ -144,17 +145,89 @@ describe('his own solution under a question', () => {
     expect(read({ name: 'x', steps: [] })).toBeUndefined()
     expect(read(undefined)).toBeUndefined()
   })
-  it('a question of his notes gets new questions only when he asks', async () => {
-    expect(await wantsCards('d:basic-maths:c1')).toBe(false)
-    expect(await wantsCards('jm-1')).toBe(true)
+  it('new questions come only when he asks', async () => {
+    expect((await buildAsk('a1', q))[0]).toContain('"cards":false')
+    await askClaude(q)
+    await flush()
+    gh.solve(answer)
+    await poll()
+    expect((await db.asks.toArray())[0].cardsAt).toBeUndefined()
+  })
+  it('asked again: Chachu gets what he said before', async () => {
+    await askClaude(q)
+    await flush()
+    gh.solve(() => ({ ...answer(), note: 'Pehli baat' }))
+    await poll()
+    const [text] = await buildAsk('a9', q, { note: 'samajh nahi aaya' })
+    expect(text).toContain('You answered him before on this question:\nPehli baat\nOhm: so [[B]]')
+    expect(text.indexOf('Pehli baat')).toBeLessThan(text.indexOf('His note: samajh nahi aaya'))
+  })
+})
+
+describe('Chachu ki thaali', () => {
+  const lesson = { title: 'Ek formula', text: 'Zero se\n\n**Kahan nahi**' }
+  it('holds each question once, ten at most, and forgets one he takes out', async () => {
+    expect(await addToThaali([{ qid: 'jm-1', timeMs: 5 }, { qid: 'jm-2' }])).toBe(2)
+    expect(await addToThaali([{ qid: 'jm-1' }])).toBe(0)
+    expect(await addToThaali(Array.from({ length: 12 }, (_, i) => ({ qid: `x${i}` })))).toBe(MAX_THAALI - 2)
+    await removeFromThaali('jm-1')
+    expect(await addToThaali([{ qid: 'new' }])).toBe(1)
+    await emptyThaali()
+    expect(await addToThaali([{ qid: 'jm-2' }, { qid: 'gone' }])).toBe(2)
+    expect((await served([{ qid: 'jm-2' }, { qid: 'gone' }])).map((x) => x.q.id)).toEqual(['jm-2'])
+  })
+  it('goes as one: the message once, every question marked, and comes back with the shared lesson', async () => {
+    const two = { ...q, id: 'jm-2' } as Question
+    const id = await sendThaali([{ q, timeMs: 61_000 }, { q: two }], { note: 'Ek formula se?' })
+    await flush()
+    expect(gh.issues).toHaveLength(1)
+    const marks = gh.comments.map((c) => JSON.parse(c.body.match(/<!-- kagaku-ask (\{.*?\}) -->/)![1]))
+    expect(marks.map((m) => [m.qid, m.g, m.gn, m.go])).toEqual([['jm-1', id, 1, 2], ['jm-2', id, 2, 2]])
+    expect(gh.comments.map((c) => c.body.includes('His note: Ek formula se?'))).toEqual([true, false])
+    expect(gh.comments[1].body).toContain(`THAALI ${id}: question 2 of 2`)
+    await expect(sendThaali([{ q: two }], { note: 'x' })).rejects.toThrow('already working')
+    expect(await sentThaalis()).toMatchObject([{ id, qids: ['jm-1', 'jm-2'], done: 0 }])
+    gh.solve((a) => ({ ...answer(), lesson, thaali: a.g, place: a.gn }))
+    expect(await poll()).toBe(2)
+    expect(await sentThaalis()).toMatchObject([{ id, qids: ['jm-1', 'jm-2'], done: 2, lesson }])
+    // On his other device there are no asks, only the answers.
+    await db.asks.clear()
+    expect(await sentThaalis()).toMatchObject([{ id, qids: ['jm-1', 'jm-2'], lesson }])
+  })
+})
+
+describe('one chat for many questions', () => {
+  const later = (min: number) => vi.useFakeTimers({ now: Date.now() + min * 60_000, toFake: ['Date'] })
+  afterEach(() => void vi.useRealTimers())
+  const second = async () => {
+    await askClaude({ ...q, id: 'jm-2' } as Question)
+    await flush()
+    return gh.issues.length
+  }
+  it('20 minutes after its answer the chat is still there, also for an app that was closed in between', async () => {
+    await askClaude(q)
+    await flush()
+    later(15)
+    gh.solve(answer) // nothing polled: this app never heard of it
+    later(20)
+    expect(await second()).toBe(1)
+  })
+  it('after a longer break a new chat is called, and it looks after the old queue too', async () => {
+    await askClaude(q)
+    await flush()
+    gh.solve(answer)
+    await poll()
+    later(40)
+    expect(await second()).toBe(2)
+    expect(gh.issues[1].body).toContain('"more":[1]')
   })
 })
 
 describe('cards from a solved question', () => {
   const send = async () => {
-    await askClaude(q)
+    await askClaude(q, { note: 'Bhatthi banaiye' })
     await flush()
-    gh.solve(answer)
+    gh.solve(() => ({ ...answer(), more: true }))
     await poll()
     expect((await db.asks.toArray())[0].cardsAt).toBeGreaterThan(0)
     gh.cards(() => ({ ...family, ja: { qid: 'jm-2', tag: 'JA19-001' } }))
@@ -195,6 +268,20 @@ describe('cards from a solved question', () => {
     expect(all.map((x) => x.seconds)).toEqual([35, ...Array(7).fill(undefined)])
     expect(targetMs(all[0])).toBe(35_000)
     expect(targetMs(all[1])).toBe(60_000)
+  })
+  it('has "Bachao bachao!": the book of the concept, then how to think about this question', async () => {
+    await send()
+    const sent = gh.comments.at(-1)!
+    const books = { 'The relation': [{ title: 'Root kya hai', text: '*Root*: ...' }], Second: [{ title: 'Doosra', text: 'x' }, { title: 'broken' }] }
+    const problems = [
+      { format: 'truefalse', level: 1, topic: 'The relation', stem: 'One?', answer: false, solution: 'Why', think: 'Pehle root dekhiye' },
+      { format: 'truefalse', level: 2, stem: 'Two?', answer: true, solution: 'Why' },
+    ]
+    const body = sent.body.replace(/```json\n([\s\S]*?)\n```/, (_, j) => '```json\n' + JSON.stringify({ ...JSON.parse(j), v: 2, cards: [], books, problems }) + '\n```')
+    gh.comments.push({ ...sent, body, at: new Date(Date.now() + 5000).toISOString() })
+    await poll()
+    const all = await buildPractice({ mode: 'family', parent: 'jm-1', size: 15, seed: 1 })
+    expect(all.map((x) => x.help?.map((h) => h.title))).toEqual([['Root kya hai', 'Is sawaal ko kaise sochein'], ['Root kya hai', 'Doosra']])
   })
   it('gives harder problems at a higher level, from the Bhatthi only', async () => {
     await send()

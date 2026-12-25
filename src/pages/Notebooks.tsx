@@ -10,6 +10,7 @@ import type { Question } from '../content/schema'
 import { sha256Hex } from '../content/hash'
 import { touchContent } from '../engine/digest'
 import { setGaltiReason } from '../engine/progress'
+import { ThaaliLink } from '../ask/Thaali'
 import { NotesLibrary } from '../notes/NoteList'
 import { processPhoto } from '../ui/photo'
 import { plainText } from '../ui/rich'
@@ -34,6 +35,7 @@ export function NotebooksPage() {
           { id: 'doubtful', label: 'Doubtful' },
         ]}
       />
+      {tab === 'galti' && <ThaaliLink />}
       {tab === 'galti' && <GaltiList />}
       {tab === 'bookmarks' && <QuestionList kind="bookmarks" />}
       {tab === 'notes' && <AllNotes />}

@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowDownUp, Bookmark, Check, CheckCircle2, ChevronRight, Image as ImageIcon, ListChecks, Play, SlidersHorizontal, X, XCircle } from 'lucide-react'
+import { ArrowDownUp, Bookmark, Check, CheckCircle2, ChevronRight, Image as ImageIcon, ListChecks, Play, SlidersHorizontal, Soup, X, XCircle } from 'lucide-react'
 import { SUBJECTS } from '../../content/syllabus'
 import { FORMATS, FORMAT_LABEL, type QuestionFormat } from '../../content/schema'
 import { useChapters } from '../../db/queries'
@@ -28,7 +28,9 @@ import {
   type StatusFilter,
 } from '../../engine/pyq'
 import { Rich } from '../../ui/content'
-import { Bar, Button, Chip, Empty, Sheet, Tabs, TopBar, Waiting, cx } from '../../ui/kit'
+import { Bar, Button, Chip, Empty, Sheet, Tabs, TopBar, Waiting, cx, toast } from '../../ui/kit'
+import { ThaaliBar } from '../../ask/Thaali'
+import { addToThaali, MAX_THAALI } from '../../ask/thaali'
 import { usePyqStatus, useSaved } from './data'
 
 const PAGE = 30
@@ -248,6 +250,21 @@ function QuestionList({ bank, chapter, year }: { bank: BankId; chapter?: string;
           )}
           {list.length > 0 && (
             <div className="pyq-start">
+              <ThaaliBar inline />
+              {picking && picked.size > 0 && (
+                <Button
+                  block
+                  icon={<Soup size={18} />}
+                  onClick={async () => {
+                    const n = await addToThaali(sorted.filter((q) => picked.has(q.id)).map((q) => ({ qid: q.id })))
+                    toast(n < picked.size ? `${n} added. The thaali holds ${MAX_THAALI} questions.` : `${n} in the thaali`)
+                    setPicking(false)
+                    setPicked(new Set())
+                  }}
+                >
+                  Thaali mein: {picked.size}
+                </Button>
+              )}
               {picking ? (
                 <Button
                   variant="primary"

@@ -22,6 +22,7 @@ import { PyqListPage } from './pages/pyq/List'
 import { PyqSolvePage } from './pages/pyq/Solve'
 import { useSettings } from './db/settings'
 import { startAsk } from './ask/engine'
+import { ThaaliPage, ThaalisPage } from './ask/Thaali'
 import { watchStorage } from './db/health'
 import { Guard, StorageLost } from './ui/Guard'
 import { Waiting } from './ui/kit'
@@ -125,6 +126,8 @@ export function App() {
           <Route index element={<HomePage />} />
           <Route path="/s/:subject" element={<SubjectPage />} />
           <Route path="/c/:chapter" element={<ChapterPage />} />
+          <Route path="/thaali" element={<ThaalisPage />} />
+          <Route path="/thaali/:id" element={<ThaaliPage />} />
           <Route path="/bhatthi/:chapter" element={<BhatthiPage />} />
           <Route path="/from-remember/:chapter" element={<FromRememberPage />} />
           <Route path="/pyq/:bank" element={<PyqPage />} />

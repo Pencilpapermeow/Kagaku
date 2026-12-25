@@ -9,9 +9,8 @@ import { ASSERTION_TEXT, effectiveAnswer, type Response } from '../engine/markin
 import { withFix } from '../engine/session'
 import { isLettersOnly, labelAt, NOTA_ID, NOTA_TEXT } from '../engine/variants'
 import { mediaBlob } from '../ui/content'
-import { wantsCards } from './family'
 import { tagOf } from './tags'
-import type { AskPicture } from './types'
+import type { AskPicture, ClaudeSolution, ThaaliRef } from './types'
 
 /** GitHub allows 65,536 characters per comment; base64 of 45 KB fits. */
 const MAX_BYTES = 45_000
@@ -26,6 +25,7 @@ export interface AskExtras {
   note?: string
   /** Photos of his own work on paper. */
   photos?: Blob[]
+  thaali?: ThaaliRef
 }
 
 /** The stored question behind what he sees; generated and paper questions only exist as shown. */
@@ -134,6 +134,12 @@ function pictureComments(id: string, p: AskPicture): string[] {
   return Array.from({ length: n }, (_, i) => `kagaku-pic ${id} ${p.name} ${p.ext}${n > 1 ? ` ${i + 1}/${n}` : ''}\n${p.data.slice(i * PART, (i + 1) * PART)}`)
 }
 
+/** What Chachu told him about this question the last time, so that he goes on from there. */
+function lastAnswer(s: ClaudeSolution): string {
+  const own = [s.lesson && `(lesson) ${s.lesson.title}: ${s.lesson.text}`, s.note, ...s.methods.map((m) => `${m.name}: ${m.steps.join(' / ')}`)]
+  return own.filter(Boolean).join('\n').replace(/<!--/g, '').slice(0, 2500)
+}
+
 /** Text inside base64, so the solver doesn't see the key before solving. */
 const hide = (v: unknown) => base64(new TextEncoder().encode(JSON.stringify(v)))
 
@@ -151,7 +157,11 @@ export async function buildAsk(id: string, shown: Question, extras: AskExtras = 
   const chapter = BASE_CHAPTERS.find((c) => c.id === q.chapter) ?? (await db.chapters.get(q.chapter))
   const tag = await tagOf(q.id)
   const answered = hisAnswer(q, shown, extras.response)
+  const before = (await db.solutions.where('qid').equals(q.id).sortBy('at')).at(-1)
+  const said = before && lastAnswer(before)
+  const { thaali } = extras
   const lines = [
+    thaali && `THAALI ${thaali.id}: question ${thaali.n} of ${thaali.of}. ${thaali.n === 1 ? 'His message and photos here are for all of them.' : 'His message stands with question 1.'}`,
     [tag && `**${tag}**`, q.source?.label, chapter?.name ?? q.chapter, FORMAT_LABEL[q.format]].filter(Boolean).join(' · '),
     '',
     askText(q, passage),
@@ -159,6 +169,7 @@ export async function buildAsk(id: string, shown: Question, extras: AskExtras = 
     answered && `He answered: ${answered}`,
     extras.timeMs && extras.timeMs > 3000 && `His time: ${Math.round(extras.timeMs / 1000)} s`,
     photos.length > 0 && `His own work on paper: picture ${photos.map((p) => p.name).join(', ')}`,
+    said && `You answered him before on this question:\n${said}\n(end of your earlier answer)`,
     extras.note?.trim() && `His note: ${extras.note.trim().slice(0, 2000).replace(/<!--/g, '')}`,
   ].filter((l) => l !== undefined && l !== false && l !== 0)
   const marker = {
@@ -169,7 +180,8 @@ export async function buildAsk(id: string, shown: Question, extras: AskExtras = 
     format: q.format,
     pics: pics.length,
     ch: q.chapter,
-    ...((await wantsCards(q.id)) ? {} : { cards: false }),
+    cards: false, // only when his message asks for them
+    ...(thaali && { g: thaali.id, gn: thaali.n, go: thaali.of }),
     ...(q.bonus ? {} : { k: hide(effectiveAnswer(q)) }),
     ...(q.format === 'single' && q.accept ? { k2: hide(q.accept) } : {}),
     ...(q.format === 'numerical' && q.tolerance ? { tol: q.tolerance } : {}),

@@ -10,15 +10,16 @@ import { useLiveQuery } from '../db/live'
 import { db } from '../db/db'
 import { getSettings } from '../db/settings'
 import type { Question } from '../content/schema'
+import type { Response as Response_ } from '../engine/marking'
 import { buildAsk, type AskExtras } from './build'
-import { isFamilyId, parseFamily, saveFamily, wantsCards, type ParsedFamily } from './family'
+import { isFamilyId, parseFamily, saveFamily, type ParsedFamily } from './family'
 import { refreshTags } from './tags'
-import type { AskRow, ClaudeSolution, FamilyRow, HisSolution, SolutionMethod } from './types'
+import type { AskRow, ClaudeSolution, FamilyRow, HisSolution, Lesson, SolutionMethod } from './types'
 
 const API = 'https://api.github.com'
 const MIN = 60_000
-/** A chat stays awake 4 minutes after its last answer, and may think for a few more. */
-const AWAKE = 8 * MIN
+/** A chat stays awake 25 minutes after its last answer (WAIT in the solver's script); a little less, so nothing arrives as it leaves. */
+const AWAKE = 23 * MIN
 /** No answer after this long: something is wrong (usually Claude's usage limit). */
 export const LATE = 8 * MIN
 const POLL_WAITING = 6_000
@@ -72,14 +73,29 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** Issue number → last time a solution from it arrived here (that chat is awake). */
 const heardFrom = new Map<number, number>()
+const ANSWER = /<!-- kagaku-(solution|cards) -->/
 
 async function openQueues(): Promise<Issue[]> {
   const all = await gh<Issue[]>('GET', '/issues?state=open&sort=created&direction=desc&per_page=30')
   return all.filter((i) => !i.pull_request && QUEUE.test(i.body ?? ''))
 }
 
-function awake(i: Issue): boolean {
-  return Date.now() - Math.max(Date.parse(i.created_at), heardFrom.get(i.number) ?? 0) < AWAKE
+/** Is the chat of this queue still there? It opened just now, or it answered something lately. A chat that
+ *  goes to sleep closes its queue, so this only matters when one broke off. */
+async function awake(i: Issue): Promise<boolean> {
+  const fresh = (at: number) => Date.now() - at < AWAKE
+  if (fresh(Math.max(Date.parse(i.created_at), heardFrom.get(i.number) ?? 0))) return true
+  // The app was opened anew, or the answers went to his other device: ask GitHub.
+  const since = new Date(Date.now() - AWAKE).toISOString()
+  const last = await gh<Comment[]>('GET', `/issues/${i.number}/comments?per_page=100&since=${encodeURIComponent(since)}`)
+  const at = Math.max(0, ...last.filter((c) => ANSWER.test(c.body)).map((c) => Date.parse(c.created_at)))
+  if (at) heardFrom.set(i.number, at)
+  return fresh(at)
+}
+
+async function firstAwake(open: Issue[]): Promise<Issue | undefined> {
+  for (const i of open.slice(0, 3)) if (await awake(i)) return i
+  return undefined
 }
 
 /** Opens a new queue, which starts a new chat. It also covers the older open ones. */
@@ -99,9 +115,37 @@ export async function askClaude(shown: Question, extras: AskExtras = {}): Promis
   if (!githubToken) throw new AskError('Add your GitHub token in Settings first.')
   const pending = await db.asks.where('qid').equals(shown.id).toArray()
   if (pending.some((a) => a.status !== 'done')) return
-  const id = `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
+  const id = newId('a')
   await db.asks.put({ id, qid: shown.id, at: Date.now(), status: 'sending', outbox: await buildAsk(id, shown, extras), rings: 0 })
   void flush()
+}
+
+const newId = (kind: string) => `${kind}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
+
+export interface ThaaliItem {
+  q: Question
+  response?: Response_
+  timeMs?: number
+}
+
+/** Several questions with one message: they travel as one, and one chat answers them together. Returns the thaali's id. */
+export async function sendThaali(items: ThaaliItem[], extras: Pick<AskExtras, 'note' | 'photos'>): Promise<string> {
+  const { githubToken } = await getSettings()
+  if (!githubToken) throw new AskError('Add your GitHub token in Settings first.')
+  const busy = new Set((await db.asks.where('qid').anyOf(items.map((x) => x.q.id)).toArray()).filter((a) => a.status !== 'done').map((a) => a.qid))
+  if (busy.size) throw new Error(busy.size === 1 ? 'Chachu is already working on one of these. Take it out, or wait for its answer.' : `Chachu is already working on ${busy.size} of these.`)
+  const thaali = newId('t')
+  const at = Date.now()
+  // Built first and stored together: half a thaali never leaves.
+  const rows: AskRow[] = []
+  for (const [i, x] of items.entries()) {
+    const id = newId('a')
+    const outbox = await buildAsk(id, x.q, { response: x.response, timeMs: x.timeMs, ...(i === 0 && extras), thaali: { id: thaali, n: i + 1, of: items.length } })
+    rows.push({ id, qid: x.q.id, at: at + i, status: 'sending', outbox, thaali, rings: 0 })
+  }
+  await db.asks.bulkPut(rows)
+  void flush()
+  return thaali
 }
 
 let flushing: Promise<void> | undefined
@@ -122,7 +166,7 @@ async function send() {
     for (let list = await rows(); list.length; list = await rows()) {
       if (!queue) {
         const open = await openQueues()
-        queue = open.find(awake) ?? (await ring(open, list.length))
+        queue = (await firstAwake(open)) ?? (await ring(open, list.length))
       }
       const a = list[0]
       while (a.outbox.length) {
@@ -181,6 +225,12 @@ function parseHis(v: unknown): HisSolution | undefined {
   return { name: text(x.name) ?? 'Uttam ka tareeka', steps, figure, remark: text(x.remark) }
 }
 
+function parseLesson(v: unknown): Lesson | undefined {
+  const x = (v ?? {}) as Record<string, unknown>
+  const [title, body] = [text(x.title), text(x.text)]
+  return title && body ? { title, text: body, figure: drawing(x.figure) } : undefined
+}
+
 export function parseSolution(body: string, at: number): ClaudeSolution | undefined {
   const m = body.match(SOLUTION)
   if (!m) return undefined
@@ -198,7 +248,7 @@ export function parseSolution(body: string, at: number): ClaudeSolution | undefi
     new: text(x.new),
     limits: text(x.limits),
   }))
-  return { id: j.id, qid: j.qid, tag: text(j.tag), at, answer: j.answer, agrees: typeof j.agrees === 'boolean' ? j.agrees : undefined, uses: texts(j.uses), methods, saved: text(j.saved), note: text(j.note), his: parseHis(j.his), ...(j.more === true && { more: true }) }
+  return { id: j.id, qid: j.qid, tag: text(j.tag), at, answer: j.answer, agrees: typeof j.agrees === 'boolean' ? j.agrees : undefined, uses: texts(j.uses), methods, saved: text(j.saved), note: text(j.note), his: parseHis(j.his), lesson: parseLesson(j.lesson), thaali: text(j.thaali), place: typeof j.place === 'number' ? j.place : undefined, ...(j.more === true && { more: true }) }
 }
 
 /** Reads every comment since the last look. Returns how many solutions arrived. */
@@ -228,7 +278,8 @@ export async function poll(): Promise<number> {
         if (a.status !== 'done') a.cardsAt = Date.now()
         Object.assign(a, { status: 'done', outbox: [], error: undefined })
       })
-      for (const s of found) if (!s.more && !(await wantsCards(s.qid))) await db.asks.update(s.id, { cardsAt: undefined })
+      // New questions for the Bhatthi come only when he asked for them.
+      for (const s of found) if (!s.more) await db.asks.update(s.id, { cardsAt: undefined })
     }
     for (const [f, at] of families) await saveFamily(f, at)
     if (list.length) await db.kv.put({ key: 'ask-cursor', value: list[list.length - 1].updated_at, at: Date.now() })
@@ -273,7 +324,8 @@ async function tick() {
     if (!left.length) return (await cardsComing()) ? schedule(POLL_WAITING * 2) : undefined
     // A chat that never came (or stopped half-way) is called once more by itself, then he decides.
     const newest = Math.max(...left.map((a) => a.rangAt ?? a.at), ...heardFrom.values())
-    if (Date.now() - newest > LATE) {
+    // Ten questions with a lesson take their time.
+    if (Date.now() - newest > (left.some((a) => a.thaali) ? 2 : 1) * LATE) {
       if (left.some((a) => a.rings === 0)) await ringAgain()
       else next = POLL_LATE
     }
@@ -317,7 +369,7 @@ export function startAsk(): () => void {
 // ---------------------------------------------------------------------------- for the screens
 
 /** Says something itself, besides keeping his own solution. */
-const speaks = (s: ClaudeSolution) => !!(s.methods.length || s.uses.length || s.note || s.saved || s.agrees === false)
+const speaks = (s: ClaudeSolution) => !!(s.lesson || s.methods.length || s.uses.length || s.note || s.saved || s.agrees === false)
 
 /** His own ways for this question, each once: sent again under the same name, the newer one counts. */
 export function hisWays(sols: ClaudeSolution[]): HisSolution[] {

@@ -14,7 +14,7 @@ export interface FakeComment {
   at: string
 }
 
-type Ask = { id: string; qid: string; tag?: string; format: string; ch?: string; cards?: false }
+type Ask = { id: string; qid: string; tag?: string; format: string; ch?: string; cards?: false; g?: string; gn?: number; go?: number }
 export interface FakeIssues {
   issues: FakeIssue[]
   comments: FakeComment[]
@@ -22,7 +22,7 @@ export interface FakeIssues {
   denied: boolean
   files: Record<string, unknown>
   solve(make: (ask: Ask) => Record<string, unknown>): void
-  /** The chat's second step: cards for every answered question. */
+  /** The chat's second step: new questions for every solution that says "more". */
   cards(make: (ask: Ask) => Record<string, unknown>): void
   fetch: typeof fetch
 }
@@ -49,7 +49,8 @@ export function fakeIssues(repo = 'Pencilpapermeow/kagaku-content'): FakeIssues 
       for (const c of [...f.comments]) {
         const m = c.body.match(/<!-- kagaku-ask (\{.*?\}) -->/)
         const ask: Ask | undefined = m ? JSON.parse(m[1]) : undefined
-        if (!ask || ask.cards === false || f.comments.some((x) => x.body.includes('kagaku-cards') && x.body.includes(`"${ask.id}"`))) continue
+        const wanted = f.comments.some((x) => x.body.includes('kagaku-solution') && x.body.includes(`"${ask?.id}"`) && x.body.includes('"more":true'))
+        if (!ask || !wanted || f.comments.some((x) => x.body.includes('kagaku-cards') && x.body.includes(`"${ask.id}"`))) continue
         f.comments.push({ issue: c.issue, at: stamp(), body: '<!-- kagaku-cards -->\n```json\n' + JSON.stringify({ v: 1, id: ask.id, qid: ask.qid, tag: ask.tag, ch: ask.ch, ...make(ask) }) + '\n```\n\n---\n_footer_' })
       }
     },
@@ -78,6 +79,10 @@ export function fakeIssues(repo = 'Pencilpapermeow/kagaku-content'): FakeIssues 
         const list = f.comments.filter((c) => c.at >= since)
         const page = Number(url.searchParams.get('page') ?? 1)
         return json(200, list.slice((page - 1) * 100, page * 100).map((c) => ({ body: c.body, created_at: c.at, updated_at: c.at, issue_url: `https://api.github.com/repos/${repo}/issues/${c.issue}` })))
+      }
+      if (method === 'GET' && (m = path.match(/^\/issues\/(\d+)\/comments$/))) {
+        const since = url.searchParams.get('since') ?? ''
+        return json(200, f.comments.filter((c) => c.issue === Number(m![1]) && c.at >= since).map((c) => ({ body: c.body, created_at: c.at, updated_at: c.at })))
       }
       if (method === 'GET' && (m = path.match(/^\/issues\/(\d+)$/))) return json(200, row(f.issues[Number(m[1]) - 1]))
       if (method === 'POST' && (m = path.match(/^\/issues\/(\d+)\/comments$/))) {

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BellRing, BookOpen, Camera, Lightbulb, PenLine, Sparkles, Timer, TriangleAlert, X } from 'lucide-react'
+import { BellRing, BookOpen, Camera, Check, GraduationCap, Lightbulb, PenLine, Plus, Sparkles, Timer, TriangleAlert, X } from 'lucide-react'
 import type { Question } from '../content/schema'
 import { answerInWords, type Response } from '../engine/marking'
 import { isDrill } from '../engine/drill'
@@ -11,7 +11,8 @@ import { Button, cx, toast } from '../ui/kit'
 import { MAX_PHOTOS, withShownLetters } from './build'
 import { askClaude, cancelAsk, LATE, ringAgain, useAsk, useAskError } from './engine'
 import { useTag } from './tags'
-import type { AskRow, ClaudeSolution, FamilyRow, HisSolution } from './types'
+import { addToThaali, MAX_THAALI, removeFromThaali, useThaali } from './thaali'
+import type { AskRow, ClaudeSolution, FamilyRow, HisSolution, Lesson } from './types'
 
 export function TagPill({ qid }: { qid: string }) {
   const tag = useTag(qid)
@@ -58,7 +59,7 @@ export function AskCard({ q, response, timeMs }: { q: Question; response?: Respo
   const mine = state.his.map((h) => <HisWay key={h.name} h={h} q={q} />)
   if (pending) {
     const since = now - (ask.sentAt ?? ask.at)
-    const late = ask.status === 'waiting' && now - (ask.rangAt ?? ask.at) > LATE
+    const late = ask.status === 'waiting' && now - (ask.rangAt ?? ask.at) > (ask.thaali ? 2 : 1) * LATE
     const problem = ask.error ?? pollError
     return (
       <>
@@ -66,7 +67,7 @@ export function AskCard({ q, response, timeMs }: { q: Question; response?: Respo
         <section className="ask ask-wait" aria-live="polite">
           <div className="ask-head">
             <Sparkles size={17} className="ask-spin" />
-            <b>{ask.status === 'sending' ? 'Sending to Claude…' : 'Claude is solving…'}</b>
+            <b>{ask.status === 'sending' ? 'Sending to Claude…' : ask.thaali ? 'Chachu is at your thaali…' : 'Claude is solving…'}</b>
             <span className="muted small">{minutes(since)}</span>
           </div>
           {problem ? (
@@ -74,7 +75,9 @@ export function AskCard({ q, response, timeMs }: { q: Question; response?: Respo
               {problem} {/token/i.test(problem) && <Link to="/settings">Open Settings</Link>}
             </p>
           ) : late ? (
-            <p className="muted small">Longer than usual. Claude may be at your usage limit; the question stays in line and nothing is lost.</p>
+            <p className="muted small">
+              Longer than usual: your usage limit, or today's number of automatic chats may be used up. The question stays in line, nothing is lost. You can also wake Chachu yourself: start a new chat in your Claude project "Kagaku" and write <b>Chachu jaagiye</b>.
+            </p>
           ) : (
             <p className="muted small">You can go on to the next question. The solution will be waiting here.</p>
           )}
@@ -109,8 +112,8 @@ export function AskCard({ q, response, timeMs }: { q: Question; response?: Respo
             aria-label="Message to Claude"
             placeholder={
               isDrill(q)
-                ? 'Message to Chachu: a doubt, your own solution, or what new questions you want'
-                : 'Message to Chachu (optional): what you did, where you got stuck, what kind of answer or new questions you want'
+                ? 'Message to Chachu: a doubt, your own solution, or new questions'
+                : 'Message to Chachu: a doubt, a concept from zero, or a Bhatthi'
             }
             onChange={(e) => setNote(e.target.value)}
           />
@@ -126,6 +129,7 @@ export function AskCard({ q, response, timeMs }: { q: Question; response?: Respo
               Ask Claude
             </Button>
           )}
+          {!writing && <PlateButton q={q} response={response} timeMs={timeMs} />}
           {writing && (
             <Button variant="ghost" onClick={() => setWriting(false)}>
               Close
@@ -137,8 +141,24 @@ export function AskCard({ q, response, timeMs }: { q: Question; response?: Respo
   )
 }
 
+/** Puts this question into the thaali, or takes it out again. */
+function PlateButton({ q, response, timeMs }: { q: Question; response?: Response; timeMs?: number }) {
+  const list = useThaali()
+  const there = list.some((x) => x.qid === q.id)
+  const go = async () => {
+    if (there) return removeFromThaali(q.id)
+    // A question made on the spot has no stored twin: it goes as he saw it.
+    if (!(await addToThaali([{ qid: q.id, response, timeMs, ...(q.tags.includes('generated') && { q }) }]))) toast(`The thaali is full: ${MAX_THAALI} questions at most.`)
+  }
+  return (
+    <button type="button" className={cx('link-btn plate-btn', there && 'on')} aria-pressed={there} onClick={go}>
+      {there ? <Check size={15} /> : <Plus size={15} />} {there ? 'Thaali mein hai' : 'Thaali mein'}
+    </button>
+  )
+}
+
 /** Photos of his own work, before they are sent. */
-function Photos({ files, onChange }: { files: File[]; onChange: (f: File[]) => void }) {
+export function Photos({ files, onChange }: { files: File[]; onChange: (f: File[]) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const [urls, setUrls] = useState<string[]>([])
   useEffect(() => {
@@ -177,8 +197,25 @@ function Photos({ files, onChange }: { files: File[]; onChange: (f: File[]) => v
   )
 }
 
+/** A concept taught from zero because he asked. */
+export function LessonView({ l, q }: { l: Lesson; q?: Question }) {
+  const t = (x: string) => (q ? withShownLetters(x, q) : x)
+  return (
+    <div className="ask-lesson">
+      <div className="ask-head">
+        <GraduationCap size={18} />
+        <b>
+          <Rich as="span" text={t(l.title)} />
+        </b>
+      </div>
+      <Rich text={t(l.text)} />
+      <MediaImage src={l.figure} alt="Drawing of the lesson" className="ask-his-figure" />
+    </div>
+  )
+}
+
 /** The way he found himself, kept under the question, with a short remark. */
-function HisWay({ h, q }: { h: HisSolution; q: Question }) {
+export function HisWay({ h, q }: { h: HisSolution; q: Question }) {
   const t = (x: string) => withShownLetters(x, q)
   return (
     <section className="ask-solution ask-his" aria-label="Uttam bachwa ka solution">
@@ -253,6 +290,20 @@ export function SolutionView({ s, q }: { s: ClaudeSolution; q: Question }) {
           <Rich text={t(s.note)} />
         </div>
       )}
+      {s.lesson &&
+        (s.thaali ? (
+          <details className="ask-shared">
+            <summary>
+              <GraduationCap size={17} /> <Rich as="span" text={`Thaali ka saajha paath: ${s.lesson.title}`} />
+            </summary>
+            <LessonView l={s.lesson} q={q} />
+            <Link className="link-btn" to={`/thaali/${s.thaali}`}>
+              Poori thaali dekho
+            </Link>
+          </details>
+        ) : (
+          <LessonView l={s.lesson} q={q} />
+        ))}
       {s.agrees === false && (
         <div className="ask-differs">
           <TriangleAlert size={16} />

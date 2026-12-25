@@ -87,6 +87,9 @@ Features need a paid, capable AI; content can keep coming after 10 Nov through t
 - [x] Cards from each solved question (To Remember), 23 Dec. His rules: they live in To Remember, never inside the solution; every PYQ gets its own "children" even if a similar card exists; problems of different kinds and levels like JEE Advanced; practice gives harder ones as he keeps getting them right; then the parent, then a real JA PYQ on the same idea
 - [x] 24 Dec, his order: no cards to read any more. The solver asks the concept itself (is the statement, the explanation, the limit right; find the mistake; ...), each concept from 4 to 7 angles, then the problems as before. They have their own place, "Chachu ki Bhatthi" (instead of "Questions only"), where he chooses the toughness; "From To Remember" holds only what comes from the notes
 - [x] 25 Dec, his order: Chachu can be asked under the questions of his notes too, with photos of his page; his own solution stays there as "Uttam bachwa ka solution" with Chachu's remark
+- [x] 25 Dec, discussed point by point, then "shuru kijiye": Chachu stays awake 25 minutes and takes 25 questions per chat; a message gets a detailed answer, no message the short one; asked again he sees his earlier answer; "Chachu ki thaali" (several questions, one message, one lesson); the Bhatthi only on request, as a shunyakaran of those PYQs with Bachao; his shelf per chapter also knows the questions of the notes, his own ways and the lessons
+- [x] 25 Dec: Notes count chapters, not pages (Chemistry 13, not 43)
+- [ ] After JEE Advanced: a compact archive of old solutions, so that a new device needn't read every comment; olympiad PYQs with proofs checked from photos
 
 - [ ] Try "Test from paper" on a real JA-style (Paper 1 / Paper 2) AITS PDF and its key when he sends one
 - [ ] Old JA matrix-match (several answers per row) keys can't be read yet — they show as doubts

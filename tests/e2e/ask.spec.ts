@@ -152,6 +152,75 @@ test('a question of his notes: his own solution goes to Chachu as a photo and st
   await expect(his).toContainText('Top: powers of')
 })
 
+test('Chachu ki thaali: several questions, one message, one lesson', async ({ page }, info) => {
+  const shot = async (name: string) => {
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${info.project.name}.png` })
+  }
+  const gh = fakeIssues()
+  gh.files['tags.json'] = { v: 1, tags: { JM67: ['Q-one', 'Q-two'] } }
+  await connect(page, gh)
+  await page.goto('#/pyq/jm/c/math.quadratic')
+  await page.getByRole('button', { name: 'Practise these 2' }).click()
+  for (const last of [false, true]) {
+    await page.locator('.choice').first().click()
+    await page.getByRole('button', { name: 'Check', exact: true }).click()
+    await page.getByRole('button', { name: 'Thaali mein', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Thaali mein hai' })).toBeVisible()
+    if (!last) await page.getByRole('button', { name: 'Next', exact: true }).click()
+  }
+  const bar = page.getByRole('region', { name: 'Chachu ki thaali' })
+  await expect(bar.locator('.plate > b')).toHaveText(['JM67-001', 'JM67-002'])
+  // The plates stand above the footer, nothing covers anything.
+  const [b, f] = [(await bar.boundingBox())!, (await page.locator('.pfoot').boundingBox())!]
+  expect(b.y + b.height).toBeLessThanOrEqual(f.y + 1.5)
+  expect(f.y - b.y - b.height).toBeLessThan(3)
+  await noSideScroll(page)
+  await shot('thaali-bar')
+  await bar.getByRole('button', { name: 'Take JM67-002 out of the thaali' }).click()
+  await expect(bar.locator('.plate')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Thaali mein', exact: true }).click()
+
+  await bar.getByRole('button', { name: 'Thaali · 2' }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('button', { name: 'Send 2 to Chachu' })).toBeDisabled()
+  await sheet.getByLabel('Message to Chachu for all of them').fill("Newton's formula se dono jhatpat kaise?")
+  await shot('thaali-sheet')
+  await sheet.getByRole('button', { name: 'Send 2 to Chachu' }).click()
+  await expect(page.getByText('Chachu is at your thaali.')).toBeVisible()
+  await expect(bar).toHaveCount(0)
+  await expect.poll(() => gh.comments.filter((c) => c.body.includes('kagaku-ask')).length, { timeout: 15_000 }).toBe(2)
+  expect(gh.issues).toHaveLength(1)
+
+  gh.solve((a) => ({ ...SOLUTION, note: a.gn === 2 ? 'Yeh is parivaar ka nahi hai.' : undefined, thaali: a.g, place: a.gn, lesson: { title: "Newton's formula", text: 'Zero se: $\\alpha$ root hai.\n\n**Kahan nahi lagta**\n$x+\\sin x=0$ jaisi equation par nahi.', figure: GRID } }))
+  await expect(page.locator('.ask-lesson')).toContainText('Kahan nahi lagta', { timeout: 15_000 })
+  await expect(page.locator('.dish')).toHaveCount(2)
+  await page.locator('.dish summary').nth(1).click()
+  await expect(page.locator('.dish').nth(1)).toContainText('Yeh is parivaar ka nahi hai.')
+  await expect(page.locator('.katex-error')).toHaveCount(0)
+  await noSideScroll(page)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/thaali-page-${info.project.name}.png`, fullPage: true })
+
+  // Under the question itself the lesson is folded; Notebooks leads back to the whole.
+  await page.getByRole('button', { name: 'Solve these 2 again' }).click()
+  await page.getByRole('button', { name: /Show answer/ }).click()
+  await expect(page.locator('.ask-shared summary')).toContainText('Thaali ka saajha paath')
+  await expect(page.locator('.ask-solution')).toContainText('Recurrence twice')
+  await shot('thaali-question')
+  await page.goto('#/notebooks')
+  await page.getByRole('link', { name: /Chachu ki thaali/ }).click()
+  await page.getByRole('link', { name: /Newton/ }).click()
+  await expect(page.locator('.dish')).toHaveCount(2)
+
+  // Ticked in the list, too.
+  await page.goto('#/pyq/jm/c/math.quadratic')
+  await page.getByRole('button', { name: 'Pick', exact: true }).click()
+  await page.locator('.pyq-row').first().click()
+  await page.getByRole('button', { name: 'Thaali mein: 1' }).click()
+  await expect(bar.locator('.plate')).toHaveCount(1)
+  await noSideScroll(page)
+  await shot('thaali-list')
+})
+
 test('ask Claude says what the token is missing', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone', 'one run is enough')
   const gh = fakeIssues()
@@ -178,7 +247,7 @@ test('cards from a solved question: the Bhatthi, practice by level, then the par
   await page.getByRole('button', { name: 'Check', exact: true }).click()
   await page.getByRole('button', { name: 'Ask Claude' }).click()
   await expect.poll(() => gh.comments.length).toBe(2)
-  gh.solve(() => SOLUTION)
+  gh.solve(() => ({ ...SOLUTION, more: true }))
   await expect(page.getByText('Chachu is forging its questions')).toBeVisible({ timeout: 15_000 })
   gh.cards(() => ({ ...family, ja: { qid: 'Q-two', tag: 'JA67-001' } }))
   await expect(page.locator('.ask-solution')).not.toContainText('Newton\'s relation: powers of roots')
@@ -249,7 +318,7 @@ test('the concept itself is asked: its questions come first, with their drawing,
   await page.getByRole('button', { name: 'Check', exact: true }).click()
   await page.getByRole('button', { name: 'Ask Claude' }).click()
   await expect.poll(() => gh.comments.length).toBe(2)
-  gh.solve(() => SOLUTION)
+  gh.solve(() => ({ ...SOLUTION, more: true }))
   await expect(page.getByText('Chachu is forging its questions')).toBeVisible({ timeout: 15_000 })
   gh.cards(() => ({ v: 2, cards: [], problems: [...asks, ...family.problems] }))
   await page.getByRole('link', { name: /In Chachu ki Bhatthi: 8 questions/ }).click({ timeout: 20_000 })

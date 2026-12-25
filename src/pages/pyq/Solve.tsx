@@ -22,6 +22,7 @@ import { Bar, Button, Empty, Sheet, Stat, Waiting, cx, formatDuration, goBack, t
 import { VerifySheet } from '../../ui/VerifySheet'
 import { clock, targetMs } from '../../ui/Stopwatch'
 import { AskAll, AskCard, TagPill } from '../../ask/AskCard'
+import { ThaaliBar } from '../../ask/Thaali'
 import { usePyqStatus } from './data'
 import { ReasonChips, report, toggleBookmark } from '../Practice'
 
@@ -219,6 +220,7 @@ function Solve({ initial }: { initial: PyqSet }) {
       )}
 
       <footer className="pfoot">
+        <ThaaliBar />
         <div className="pfoot-tools">
           {q && (
             <>

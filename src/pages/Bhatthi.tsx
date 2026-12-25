@@ -52,7 +52,7 @@ export function BhatthiPage() {
       <div>
         {bar}
         <Empty icon={<Anvil />} title="The forge is cold">
-          Solve a PYQ of this chapter and tap "Ask Claude". Chachu solves it, then forges questions from it: first on the concepts it stands on, then problems up to Boss level.
+          Under a PYQ (or in your thaali) write to Chachu what to forge: "iski Bhatthi banaiye", with your wishes. He asks its concepts from zero, with Bachao, then problems up to Boss level.
         </Empty>
       </div>
     )
