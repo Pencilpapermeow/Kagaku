@@ -212,6 +212,22 @@ describe('one chat for many questions', () => {
     later(20)
     expect(await second()).toBe(1)
   })
+  it('takes 25 questions, then the app calls the next chat; a thaali stays together', async () => {
+    const many = (n: number, from: number) => Array.from({ length: n }, (_, i) => ({ ...q, id: `m${from + i}` }) as Question)
+    const counts = () => gh.issues.map((i) => gh.comments.filter((c) => c.issue === i.number && c.body.includes('kagaku-ask')).length)
+    for (const x of many(23, 0)) await askClaude(x)
+    await flush()
+    await sendThaali(many(5, 100).map((x) => ({ q: x })), { note: 'saath mein' })
+    await flush()
+    expect(counts()).toEqual([28])
+    await askClaude(q)
+    await flush()
+    expect(counts()).toEqual([28, 1])
+    expect(gh.issues[1].body).not.toContain('more') // the first chat is still at work on its own
+    await askClaude({ ...q, id: 'jm-2' } as Question)
+    await flush()
+    expect(counts()).toEqual([28, 2])
+  }, 60_000)
   it('after a longer break a new chat is called, and it looks after the old queue too', async () => {
     await askClaude(q)
     await flush()

@@ -20,6 +20,9 @@ const API = 'https://api.github.com'
 const MIN = 60_000
 /** A chat stays awake 25 minutes after its last answer (WAIT in the solver's script); a little less, so nothing arrives as it leaves. */
 const AWAKE = 23 * MIN
+/** Questions for one chat (his rule); then the app calls the next one. The solver can't do that itself: an issue
+ *  opened by a Claude chat starts no other chat. */
+export const PER_CHAT = 25
 /** No answer after this long: something is wrong (usually Claude's usage limit). */
 export const LATE = 8 * MIN
 const POLL_WAITING = 6_000
@@ -65,6 +68,7 @@ interface Issue {
   state: string
   created_at: string
   body: string | null
+  comments?: number
   pull_request?: unknown
 }
 
@@ -93,9 +97,30 @@ async function awake(i: Issue): Promise<boolean> {
   return fresh(at)
 }
 
-async function firstAwake(open: Issue[]): Promise<Issue | undefined> {
-  for (const i of open.slice(0, 3)) if (await awake(i)) return i
-  return undefined
+/** How many more questions this chat takes. */
+async function roomIn(i: Issue): Promise<number> {
+  if ((i.comments ?? 0) < PER_CHAT) return PER_CHAT - (i.comments ?? 0)
+  let asked = 0
+  for (let page = 1; ; page++) {
+    const list = await gh<Comment[]>('GET', `/issues/${i.number}/comments?per_page=100&page=${page}`)
+    asked += list.filter((c) => c.body.includes('<!-- kagaku-ask ')).length
+    if (list.length < 100) return PER_CHAT - asked
+  }
+}
+
+/** The queue whose chat is there and has room. A new one is called when there is none; it looks after the queues
+ *  whose chat broke off, but not after a full one that is still being worked on. */
+async function findQueue(count: number): Promise<{ queue: Issue; room: number }> {
+  const alone: Issue[] = []
+  for (const i of await openQueues()) {
+    if (!(await awake(i))) {
+      alone.push(i)
+      continue
+    }
+    const room = await roomIn(i)
+    if (room > 0) return { queue: i, room }
+  }
+  return { queue: await ring(alone, count), room: PER_CHAT }
 }
 
 /** Opens a new queue, which starts a new chat. It also covers the older open ones. */
@@ -162,13 +187,15 @@ async function send() {
   const rows = () => db.asks.where('status').equals('sending').sortBy('at')
   if (!(await rows()).length) return
   let queue: Issue | undefined
+  let room = 0
+  let thaali: string | undefined
   try {
     for (let list = await rows(); list.length; list = await rows()) {
-      if (!queue) {
-        const open = await openQueues()
-        queue = (await firstAwake(open)) ?? (await ring(open, list.length))
-      }
       const a = list[0]
+      // A thaali is never split between two chats.
+      if (!queue || (room <= 0 && !(a.thaali && a.thaali === thaali))) ({ queue, room } = await findQueue(list.length))
+      thaali = a.thaali
+      room--
       while (a.outbox.length) {
         await gh('POST', `/issues/${queue.number}/comments`, { body: a.outbox[0] })
         a.outbox.shift()

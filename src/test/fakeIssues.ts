@@ -66,7 +66,7 @@ export function fakeIssues(repo = 'Pencilpapermeow/kagaku-content'): FakeIssues 
       }
       if (!path.startsWith('/issues')) return json(404, {})
       if (f.denied) return json(403, { message: 'Resource not accessible by personal access token' })
-      const row = (i: FakeIssue) => ({ ...i, user: { login: 'Pencilpapermeow' } })
+      const row = (i: FakeIssue) => ({ ...i, comments: f.comments.filter((c) => c.issue === i.number).length, user: { login: 'Pencilpapermeow' } })
       let m: RegExpMatchArray | null
       if (method === 'GET' && path === '/issues') return json(200, f.issues.filter((i) => i.state === 'open').reverse().map(row))
       if (method === 'POST' && path === '/issues') {
@@ -82,7 +82,8 @@ export function fakeIssues(repo = 'Pencilpapermeow/kagaku-content'): FakeIssues 
       }
       if (method === 'GET' && (m = path.match(/^\/issues\/(\d+)\/comments$/))) {
         const since = url.searchParams.get('since') ?? ''
-        return json(200, f.comments.filter((c) => c.issue === Number(m![1]) && c.at >= since).map((c) => ({ body: c.body, created_at: c.at, updated_at: c.at })))
+        const page = Number(url.searchParams.get('page') ?? 1)
+        return json(200, f.comments.filter((c) => c.issue === Number(m![1]) && c.at >= since).slice((page - 1) * 100, page * 100).map((c) => ({ body: c.body, created_at: c.at, updated_at: c.at })))
       }
       if (method === 'GET' && (m = path.match(/^\/issues\/(\d+)$/))) return json(200, row(f.issues[Number(m[1]) - 1]))
       if (method === 'POST' && (m = path.match(/^\/issues\/(\d+)\/comments$/))) {

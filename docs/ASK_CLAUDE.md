@@ -16,7 +16,8 @@ normal Pro limit.
 - **Queue** = one issue (`<!-- kagaku-queue {…} -->`). Opening it starts one chat. Further questions go to the same
   issue as comments while that chat is awake: **25 minutes after its last answer, 25 questions per chat** (his rule,
   25 Dec 2026: he solves one, understands it, then the next; ten breaks a day). `awake` in `engine.ts` knows it from the
-  comments, also after the app was closed; the script (`WAIT`, `PER_CHAT`) closes the queue when it goes to sleep. The number
+  comments, also after the app was closed; the script (`WAIT`, `PER_CHAT`) closes the queue when it goes to sleep. After 25
+  questions the app opens the next queue: an issue opened by a Claude chat starts no other chat (seen on 25 Dec 2026). The number
   of automatic chats per day is limited by his plan: when none comes, the card says so and how to wake Chachu by hand (project doc
   `claude/chachu-jaagiye.md`).
 - **Question** = pictures (`kagaku-pic <id> <name> <ext>` + base64, at most 45 KB each), then the text with a
