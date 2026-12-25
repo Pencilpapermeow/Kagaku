@@ -8,6 +8,7 @@ import { db, type QuestionRow } from '../db/db'
 import { zQuestion, type Question } from '../content/schema'
 import { clampLevel } from '../engine/generate'
 import { briefOf, touchContent } from '../engine/digest'
+import { isDrillId } from '../engine/drillIds'
 import type { FamilyCard, FamilyRow } from './types'
 
 export const FAMILY_PACK = 'family'
@@ -15,9 +16,10 @@ export const FAMILY_PACK = 'family'
 /** "c:<ask id>:<n>" */
 export const isFamilyId = (qid: string) => qid.startsWith('c:')
 
-/** Cards are made once per question, and never from a card's own problem. */
+/** Cards are made once per question, and never from a card's own problem. A question of his notes gets
+ *  some only when he asks for them: its chapter already asks every concept. */
 export async function wantsCards(qid: string): Promise<boolean> {
-  return !isFamilyId(qid) && !(await db.families.where('qid').equals(qid).count())
+  return !isFamilyId(qid) && !isDrillId(qid) && !(await db.families.where('qid').equals(qid).count())
 }
 
 const CARDS = /<!-- kagaku-cards -->\s*```json\n([\s\S]*?)\n```/

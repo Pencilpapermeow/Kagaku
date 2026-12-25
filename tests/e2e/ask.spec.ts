@@ -12,6 +12,12 @@ const q = (id: string, extra = {}) => ({
 })
 const PACK = { format: 'kagaku-pack', version: 1, id: 'e2e-ask', title: 'Ask pack', createdAt: '2026-12-23', questions: [q('Q-one', { image: PIXEL }), q('Q-two')] }
 
+const NOTES = {
+  format: 'kagaku-pack', version: 1, id: 'drill-math-quadratic', title: 'Synthetic notes', createdAt: '2026-12-25',
+  questions: [{ id: 'd:quadratic:one', chapter: 'math.quadratic', topic: 'Family of numbers', format: 'integer', stem: 'How many $n\\leq 20$ are of the form $2^{a}5^{b}$?', answer: 8, solution: 'Count row by row.', tags: ['drill', 'lv:2', 'n:0001'], verified: 'checked', source: { label: 'Synthetic' } }],
+}
+const GRID = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="560" height="140" viewBox="0 0 400 100"><rect width="400" height="100" fill="#fff" stroke="#222"/><text x="20" y="50" font-size="15">grid</text></svg>').toString('base64')}`
+
 const SOLUTION = {
   answer: 'B', agrees: true,
   uses: ["Newton's relation: $x^2=\\sqrt2x+\\sqrt3\\ \\Rightarrow\\ P_{n+2}=\\sqrt2P_{n+1}+\\sqrt3P_n$", '$P_n=\\alpha^n-\\beta^n$'],
@@ -23,7 +29,7 @@ const SOLUTION = {
   note: 'Aapka $x^{2}$ wala step sahi tha, bas $P_{10}$ alag nikalne mein time gaya.',
 }
 
-async function connect(page: Page, gh: FakeIssues) {
+async function connect(page: Page, gh: FakeIssues, pack: { title: string } = PACK) {
   page.on('pageerror', (e) => {
     throw e
   })
@@ -41,10 +47,10 @@ async function connect(page: Page, gh: FakeIssues) {
     await expect(page.getByLabel('Sync this device automatically')).toBeEnabled({ timeout: 1000 })
   }).toPass()
   await page.goto('#/update')
-  await page.getByPlaceholder(/kagaku-pack/).fill(JSON.stringify(PACK))
+  await page.getByPlaceholder(/kagaku-pack/).fill(JSON.stringify(pack))
   await page.getByRole('button', { name: 'Check pasted pack' }).click()
   await page.getByRole('button', { name: 'Add to Kagaku' }).click()
-  await expect(page.getByRole('button', { name: 'Remove Ask pack' })).toBeVisible()
+  await expect(page.getByRole('button', { name: `Remove ${pack.title}` })).toBeVisible()
   await page.reload() // the app starts with the token: tags arrive
 }
 
@@ -95,6 +101,55 @@ test('ask Claude: the question goes out, the solution comes back under it', asyn
   await page.getByLabel('Search').fill('jm67-1')
   await page.getByText('Open this question').click()
   await expect(page.locator('.stem-text')).toContainText('Q-one')
+})
+
+test('a question of his notes: his own solution goes to Chachu as a photo and stays under it', async ({ page }, info) => {
+  const gh = fakeIssues()
+  await connect(page, gh, NOTES)
+  const open = async () => {
+    await page.goto('#/c/math.quadratic?tab=remember')
+    await page.getByRole('button', { name: /^(Start|Continue|Again)/ }).first().click()
+    await page.getByPlaceholder('Enter an integer').fill('8')
+    await page.getByRole('button', { name: 'Check', exact: true }).click()
+  }
+  await open()
+  // A page as his camera makes it: more than one comment can hold.
+  const photo = await page.evaluate(async () => {
+    const c = document.createElement('canvas')
+    c.width = 2000
+    c.height = 1500
+    const g = c.getContext('2d')!
+    for (let i = 0; i < 9000; i++) {
+      g.fillStyle = `hsl(${(i * 47) % 360} 60% ${30 + ((i * 13) % 50)}%)`
+      g.fillRect((i * 7919) % 2000, (i * 104729) % 1500, 22, 22)
+    }
+    return c.toDataURL('image/jpeg', 0.95).split(',')[1]
+  })
+  await page.locator('.ask-photos input[type=file]').setInputFiles({ name: 'page.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(photo, 'base64') })
+  await expect(page.getByAltText('Your photo 1')).toBeVisible()
+  await page.getByLabel('Message to Claude').fill('Keep my grid here')
+  await noSideScroll(page)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/his-before-${info.project.name}.png`, fullPage: true })
+  await page.getByRole('button', { name: 'Ask Claude' }).click()
+  await expect.poll(() => gh.comments.filter((c) => c.body.includes('kagaku-ask')).length, { timeout: 15_000 }).toBe(1)
+  const parts = gh.comments.filter((c) => c.body.startsWith('kagaku-pic'))
+  expect(parts.length).toBeGreaterThan(1)
+  expect(parts[0].body.split('\n')[0]).toMatch(new RegExp(`his1 jpg 1/${parts.length}$`))
+  const jpeg = Buffer.from(parts.map((p) => p.body.split('\n')[1]).join(''), 'base64')
+  expect([jpeg[0], jpeg[1], jpeg.at(-2), jpeg.at(-1)]).toEqual([0xff, 0xd8, 0xff, 0xd9])
+  const asked = gh.comments.at(-1)!.body
+  expect(asked).toContain('His own work on paper: picture his1')
+  expect(asked).toContain('"cards":false')
+
+  gh.solve(() => ({ answer: 8, agrees: true, uses: [], methods: [], his: { name: 'Grid of $2^{a}5^{b}$', steps: ['Top: powers of $2$', 'Left: powers of $5$'], figure: GRID, remark: 'Har number ka grid mein ek hi ghar hai.' } }))
+  const his = page.getByRole('region', { name: 'Uttam bachwa ka solution' })
+  await expect(his).toContainText('Chachu ki tippani', { timeout: 15_000 })
+  await expect.poll(() => his.locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
+  await expect(page.locator('.ask-solution')).toHaveCount(1) // no empty answer of Claude beside it
+  await noSideScroll(page)
+  // It is there the next time too.
+  await open()
+  await expect(his).toContainText('Top: powers of')
 })
 
 test('ask Claude says what the token is missing', async ({ page }, info) => {

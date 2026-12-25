@@ -1,16 +1,17 @@
 // The "Ask Claude" button under an answered question, and the solution when it arrives.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BellRing, BookOpen, Lightbulb, PenLine, Sparkles, Timer, TriangleAlert, X } from 'lucide-react'
+import { BellRing, BookOpen, Camera, Lightbulb, PenLine, Sparkles, Timer, TriangleAlert, X } from 'lucide-react'
 import type { Question } from '../content/schema'
 import { answerInWords, type Response } from '../engine/marking'
-import { Rich } from '../ui/content'
+import { isDrill } from '../engine/drill'
+import { MediaImage, Rich } from '../ui/content'
 import { Button, cx, toast } from '../ui/kit'
-import { withShownLetters } from './build'
+import { MAX_PHOTOS, withShownLetters } from './build'
 import { askClaude, cancelAsk, LATE, ringAgain, useAsk, useAskError } from './engine'
 import { useTag } from './tags'
-import type { AskRow, ClaudeSolution, FamilyRow } from './types'
+import type { AskRow, ClaudeSolution, FamilyRow, HisSolution } from './types'
 
 export function TagPill({ qid }: { qid: string }) {
   const tag = useTag(qid)
@@ -26,6 +27,7 @@ export function AskCard({ q, response, timeMs }: { q: Question; response?: Respo
   const state = useAsk(q.id)
   const pollError = useAskError()
   const [note, setNote] = useState('')
+  const [photos, setPhotos] = useState<File[]>([])
   const [writing, setWriting] = useState(false)
   const [busy, setBusy] = useState(false)
   const ask = state?.ask
@@ -42,9 +44,10 @@ export function AskCard({ q, response, timeMs }: { q: Question; response?: Respo
   const send = async () => {
     setBusy(true)
     try {
-      await askClaude(q, { response, timeMs, note })
+      await askClaude(q, { response, timeMs, note, photos })
       setWriting(false)
       setNote('')
+      setPhotos([])
     } catch (e) {
       toast((e as Error).message)
     } finally {
@@ -52,63 +55,74 @@ export function AskCard({ q, response, timeMs }: { q: Question; response?: Respo
     }
   }
 
+  const mine = state.his.map((h) => <HisWay key={h.name} h={h} q={q} />)
   if (pending) {
     const since = now - (ask.sentAt ?? ask.at)
     const late = ask.status === 'waiting' && now - (ask.rangAt ?? ask.at) > LATE
     const problem = ask.error ?? pollError
     return (
-      <section className="ask ask-wait" aria-live="polite">
-        <div className="ask-head">
-          <Sparkles size={17} className="ask-spin" />
-          <b>{ask.status === 'sending' ? 'Sending to Claude…' : 'Claude is solving…'}</b>
-          <span className="muted small">{minutes(since)}</span>
-        </div>
-        {problem ? (
-          <p className="warn-text small">
-            {problem} {/token/i.test(problem) && <Link to="/settings">Open Settings</Link>}
-          </p>
-        ) : late ? (
-          <p className="muted small">Longer than usual. Claude may be at your usage limit; the question stays in line and nothing is lost.</p>
-        ) : (
-          <p className="muted small">You can go on to the next question. The solution will be waiting here.</p>
-        )}
-        {(late || problem) && (
-          <div className="row gap wrap">
-            <Button size="sm" icon={<BellRing size={15} />} onClick={() => ringAgain().then(() => toast('Called Claude again'), (e: Error) => toast(e.message))}>
-              Call Claude again
-            </Button>
-            <Button size="sm" variant="ghost" icon={<X size={15} />} onClick={() => cancelAsk(q.id)}>
-              Cancel
-            </Button>
+      <>
+        {mine}
+        <section className="ask ask-wait" aria-live="polite">
+          <div className="ask-head">
+            <Sparkles size={17} className="ask-spin" />
+            <b>{ask.status === 'sending' ? 'Sending to Claude…' : 'Claude is solving…'}</b>
+            <span className="muted small">{minutes(since)}</span>
           </div>
-        )}
-      </section>
+          {problem ? (
+            <p className="warn-text small">
+              {problem} {/token/i.test(problem) && <Link to="/settings">Open Settings</Link>}
+            </p>
+          ) : late ? (
+            <p className="muted small">Longer than usual. Claude may be at your usage limit; the question stays in line and nothing is lost.</p>
+          ) : (
+            <p className="muted small">You can go on to the next question. The solution will be waiting here.</p>
+          )}
+          {(late || problem) && (
+            <div className="row gap wrap">
+              <Button size="sm" icon={<BellRing size={15} />} onClick={() => ringAgain().then(() => toast('Called Claude again'), (e: Error) => toast(e.message))}>
+                Call Claude again
+              </Button>
+              <Button size="sm" variant="ghost" icon={<X size={15} />} onClick={() => cancelAsk(q.id)}>
+                Cancel
+              </Button>
+            </div>
+          )}
+        </section>
+      </>
     )
   }
 
+  const open = writing || !state.solution
   return (
     <>
+      {mine}
       {state.solution && <SolutionView s={state.solution} q={q} />}
       <CardsLine ask={ask} family={state.family} />
       <section className={cx('ask', state.solution && 'ask-more')}>
-        {(writing || !state.solution) && (
+        {open && (
           <textarea
             autoFocus={writing}
             rows={2}
             value={note}
             maxLength={2000}
             aria-label="Message to Claude"
-            placeholder="Message to Chachu (optional): what you did, where you got stuck, what kind of answer or new questions you want"
+            placeholder={
+              isDrill(q)
+                ? 'Message to Chachu: a doubt, your own solution, or what new questions you want'
+                : 'Message to Chachu (optional): what you did, where you got stuck, what kind of answer or new questions you want'
+            }
             onChange={(e) => setNote(e.target.value)}
           />
         )}
+        {open && <Photos files={photos} onChange={setPhotos} />}
         <div className="row gap wrap">
           {state.solution && !writing ? (
             <button type="button" className="link-btn" onClick={() => setWriting(true)}>
               <PenLine size={15} /> Ask again about this question
             </button>
           ) : (
-            <Button variant="primary" icon={<Sparkles size={17} />} disabled={busy || (!!state.solution && !note.trim())} onClick={send}>
+            <Button variant="primary" icon={<Sparkles size={17} />} disabled={busy || (!!state.solution && !note.trim() && !photos.length)} onClick={send}>
               Ask Claude
             </Button>
           )}
@@ -120,6 +134,80 @@ export function AskCard({ q, response, timeMs }: { q: Question; response?: Respo
         </div>
       </section>
     </>
+  )
+}
+
+/** Photos of his own work, before they are sent. */
+function Photos({ files, onChange }: { files: File[]; onChange: (f: File[]) => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [urls, setUrls] = useState<string[]>([])
+  useEffect(() => {
+    const made = files.map((f) => URL.createObjectURL(f))
+    setUrls(made)
+    return () => made.forEach((u) => URL.revokeObjectURL(u))
+  }, [files])
+  return (
+    <div className="ask-photos">
+      {urls.map((u, i) => (
+        <span key={u} className="ask-photo">
+          <img src={u} alt={`Your photo ${i + 1}`} />
+          <button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => onChange(files.filter((_, k) => k !== i))}>
+            <X size={14} />
+          </button>
+        </span>
+      ))}
+      {files.length < MAX_PHOTOS && (
+        <button type="button" className="link-btn" onClick={() => input.current?.click()}>
+          <Camera size={16} /> {files.length ? 'One more photo' : 'Photo of my solution'}
+        </button>
+      )}
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        aria-label="Photo of my solution"
+        onChange={(e) => {
+          onChange([...files, ...(e.target.files ?? [])].slice(0, MAX_PHOTOS))
+          e.target.value = ''
+        }}
+      />
+    </div>
+  )
+}
+
+/** The way he found himself, kept under the question, with a short remark. */
+function HisWay({ h, q }: { h: HisSolution; q: Question }) {
+  const t = (x: string) => withShownLetters(x, q)
+  return (
+    <section className="ask-solution ask-his" aria-label="Uttam bachwa ka solution">
+      <div className="ask-head">
+        <PenLine size={17} />
+        <b>Uttam bachwa ka solution</b>
+      </div>
+      <h4>
+        <Rich as="span" text={t(h.name)} />
+      </h4>
+      <MediaImage src={h.figure} alt="Drawing of his solution" className="ask-his-figure" />
+      {h.steps.length > 0 && (
+        <div className="ask-method">
+          <ol>
+            {h.steps.map((x, k) => (
+              <li key={k}>
+                <Rich as="span" text={t(x)} />
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {h.remark && (
+        <div className="ask-reply">
+          <b>Chachu ki tippani</b>
+          <Rich text={t(h.remark)} />
+        </div>
+      )}
+    </section>
   )
 }
 

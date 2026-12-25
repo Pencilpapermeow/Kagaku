@@ -268,7 +268,7 @@ export function PracticePage() {
               </details>
             ))}
           {generated && wrongish && <p className="muted small again-note">This will come back in a few questions, asked another way.</p>}
-          {!isDrill(q) && <AskCard key={q.id + i} q={q} response={verdict.attempted ? response : undefined} timeMs={done.at(-1)?.timeMs} />}
+          <AskCard key={q.id + i} q={q} response={verdict.attempted ? response : undefined} timeMs={done.at(-1)?.timeMs} />
           {!verdict.correct && verdict.attempted && <ReasonChips qid={q.id} />}
         </div>
       )}

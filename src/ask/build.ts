@@ -15,12 +15,17 @@ import type { AskPicture } from './types'
 
 /** GitHub allows 65,536 characters per comment; base64 of 45 KB fits. */
 const MAX_BYTES = 45_000
+/** Photos of his handwriting need more, so they travel in parts. */
+const PHOTO_BYTES = 4 * MAX_BYTES
+export const MAX_PHOTOS = 3
 
 export interface AskExtras {
   response?: Response
   timeMs?: number
   /** His own method, or what exactly he is unsure about. */
   note?: string
+  /** Photos of his own work on paper. */
+  photos?: Blob[]
 }
 
 /** The stored question behind what he sees; generated and paper questions only exist as shown. */
@@ -38,6 +43,7 @@ export function askText(q: Question, passage?: { text: string; image?: string })
   if (passage) out.push(`Passage: ${passage.text}${passage.image ? ' (picture passage)' : ''}`, '')
   if (q.stem) out.push(q.stem)
   if (q.image) out.push('(picture stem)')
+  if (q.askHtml) out.push('(with the drawing from his notes)') // the solver's script takes it from the pack
   switch (q.format) {
     case 'single':
     case 'multiple':
@@ -70,9 +76,23 @@ export function hisAnswer(q: Question, shown: Question, r: Response | undefined)
   return names.length ? names.join(', ') : undefined
 }
 
-async function shrink(blob: Blob): Promise<Blob> {
-  const bmp = await createImageBitmap(blob)
-  for (const [side, quality] of [[1400, 0.8], [1100, 0.7], [900, 0.6], [700, 0.5]] as const) {
+/** A drawing (SVG) can't become a bitmap directly in every browser; an <img> can always show it. */
+async function pixels(blob: Blob): Promise<ImageBitmap | HTMLImageElement> {
+  if (!/svg/.test(blob.type)) return createImageBitmap(blob)
+  const img = new Image()
+  const url = URL.createObjectURL(blob)
+  try {
+    img.src = url
+    await img.decode()
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+  return img
+}
+
+async function shrink(blob: Blob, max = MAX_BYTES): Promise<Blob> {
+  const bmp = await pixels(blob)
+  for (const [side, quality] of [[1600, 0.8], [1400, 0.75], [1100, 0.7], [900, 0.6], [700, 0.5]] as const) {
     const k = Math.min(1, side / Math.max(bmp.width, bmp.height))
     const c = document.createElement('canvas')
     c.width = Math.max(1, Math.round(bmp.width * k))
@@ -82,7 +102,7 @@ async function shrink(blob: Blob): Promise<Blob> {
     g.fillRect(0, 0, c.width, c.height)
     g.drawImage(bmp, 0, 0, c.width, c.height)
     const out = await new Promise<Blob | null>((done) => c.toBlob(done, 'image/jpeg', quality))
-    if (out && out.size <= MAX_BYTES) return out
+    if (out && out.size <= max) return out
   }
   throw new Error('The picture is too big to send.')
 }
@@ -96,9 +116,22 @@ function base64(bytes: Uint8Array): string {
 async function picture(name: string, ref: string): Promise<AskPicture | undefined> {
   let blob = await mediaBlob(ref)
   if (!blob) return undefined
-  if (blob.size > MAX_BYTES) blob = await shrink(blob)
+  if (blob.size > MAX_BYTES || /svg/.test(blob.type)) blob = await shrink(blob)
   const ext = /png/.test(blob.type) ? 'png' : /jpe?g/.test(blob.type) ? 'jpg' : /gif/.test(blob.type) ? 'gif' : 'webp'
   return { name, ext, data: base64(new Uint8Array(await blob.arrayBuffer())) }
+}
+
+/** His photo, small enough to send and large enough to read. */
+async function photo(blob: Blob, i: number): Promise<AskPicture> {
+  const small = await shrink(blob, PHOTO_BYTES)
+  return { name: `his${i + 1}`, ext: 'jpg', data: base64(new Uint8Array(await small.arrayBuffer())) }
+}
+
+const PART = 60_000
+/** One comment per picture; a big one goes in numbered parts ("2/3"). */
+function pictureComments(id: string, p: AskPicture): string[] {
+  const n = Math.ceil(p.data.length / PART)
+  return Array.from({ length: n }, (_, i) => `kagaku-pic ${id} ${p.name} ${p.ext}${n > 1 ? ` ${i + 1}/${n}` : ''}\n${p.data.slice(i * PART, (i + 1) * PART)}`)
 }
 
 /** Text inside base64, so the solver doesn't see the key before solving. */
@@ -112,6 +145,8 @@ export async function buildAsk(id: string, shown: Question, extras: AskExtras = 
   const lists = 'options' in q ? [q.options] : q.format === 'match' ? [q.left, q.right] : q.format === 'ordering' ? [q.items] : []
   for (const o of lists.flat()) refs.push([`opt${o.id}`, o.image])
   const pics = (await Promise.all(refs.filter((r): r is [string, string] => !!r[1]).map(([n, r]) => picture(n, r)))).filter((p) => !!p)
+  const photos = await Promise.all((extras.photos ?? []).slice(0, MAX_PHOTOS).map(photo))
+  pics.push(...photos)
 
   const chapter = BASE_CHAPTERS.find((c) => c.id === q.chapter) ?? (await db.chapters.get(q.chapter))
   const tag = await tagOf(q.id)
@@ -123,6 +158,7 @@ export async function buildAsk(id: string, shown: Question, extras: AskExtras = 
     '',
     answered && `He answered: ${answered}`,
     extras.timeMs && extras.timeMs > 3000 && `His time: ${Math.round(extras.timeMs / 1000)} s`,
+    photos.length > 0 && `His own work on paper: picture ${photos.map((p) => p.name).join(', ')}`,
     extras.note?.trim() && `His note: ${extras.note.trim().slice(0, 2000).replace(/<!--/g, '')}`,
   ].filter((l) => l !== undefined && l !== false && l !== 0)
   const marker = {
@@ -138,7 +174,7 @@ export async function buildAsk(id: string, shown: Question, extras: AskExtras = 
     ...(q.format === 'single' && q.accept ? { k2: hide(q.accept) } : {}),
     ...(q.format === 'numerical' && q.tolerance ? { tol: q.tolerance } : {}),
   }
-  return [...pics.map((p) => `kagaku-pic ${id} ${p.name} ${p.ext}\n${p.data}`), `${lines.join('\n')}\n\n<!-- kagaku-ask ${JSON.stringify(marker)} -->`]
+  return [...pics.flatMap((p) => pictureComments(id, p)), `${lines.join('\n')}\n\n<!-- kagaku-ask ${JSON.stringify(marker)} -->`]
 }
 
 /** [[A]] in a solution → the letter that option has on his screen now. */

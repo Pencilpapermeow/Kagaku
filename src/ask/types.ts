@@ -12,6 +12,15 @@ export interface SolutionMethod {
   limits?: string
 }
 
+/** A solution that he found himself, written up by the solver, with a short remark on it. */
+export interface HisSolution {
+  name: string
+  steps: string[]
+  /** An SVG drawing as a data URL (his grid, graph, figure). */
+  figure?: string
+  remark?: string
+}
+
 export interface ClaudeSolution {
   id: string
   qid: string
@@ -25,6 +34,8 @@ export interface ClaudeSolution {
   methods: SolutionMethod[]
   saved?: string
   note?: string
+  /** His own way, kept under the question as "Uttam bachwa ka solution". */
+  his?: HisSolution
   /** He asked for more questions: they will come although this one has its family. */
   more?: boolean
 }

@@ -4,7 +4,7 @@ import { setSetting } from '../db/settings'
 import type { Question } from '../content/schema'
 import { fakeIssues } from '../test/fakeIssues'
 import { askText, buildAsk, hisAnswer, withShownLetters } from './build'
-import { askClaude, flush, parseSolution, poll, ringAgain } from './engine'
+import { askClaude, flush, hisWays, parseSolution, poll, ringAgain } from './engine'
 import family from '../test/family.json'
 import { buildPractice, buildSlots, pickTestQuestions, type SessionParams } from '../engine/session'
 import { chapterParts, touchContent } from '../engine/digest'
@@ -14,7 +14,7 @@ import { makeRng } from '../engine/rng'
 import { packMathProblems } from '../content/mathcheck'
 import { recordAttempt } from '../engine/progress'
 import { targetMs } from '../ui/Stopwatch'
-import { nextRivals } from './family'
+import { nextRivals, wantsCards } from './family'
 import { findByTag, refreshTags, tagOf } from './tags'
 
 const q = {
@@ -121,6 +121,32 @@ describe('the journey', () => {
     expect(parseSolution('hello', 0)).toBeUndefined()
     expect(parseSolution('<!-- kagaku-solution -->\n```json\n{bad\n```', 0)).toBeUndefined()
     expect(parseSolution('<!-- kagaku-solution -->\n```json\n{"id":"a","qid":"b","methods":"x"}\n```', 0)?.methods).toEqual([])
+  })
+})
+
+describe('his own solution under a question', () => {
+  const his = (over: object = {}) => ({ name: 'Grid of $2^{a}5^{b}$', steps: ['$7+3+5+3=18$'], figure: 'data:image/svg+xml;base64,PHN2Zy8+', remark: 'Har number ka ek hi ghar.', ...over })
+  it('is stored with its drawing and remark, once per name, the newest', async () => {
+    await askClaude(q, { note: 'my way' })
+    await flush()
+    gh.solve(() => ({ answer: 'B', uses: [], methods: [], his: his() }))
+    await poll()
+    const s = (await db.solutions.where('qid').equals('jm-1').first())!
+    expect(s.his).toEqual(his())
+    expect(hisWays([s, { ...s, his: his({ steps: ['shorter'] }) }, { ...s, his: his({ name: 'Second way' }) }, { ...s, his: undefined }]).map((h) => [h.name, h.steps[0]])).toEqual([
+      ['Grid of $2^{a}5^{b}$', 'shorter'],
+      ['Second way', '$7+3+5+3=18$'],
+    ])
+  })
+  it('takes no picture from the net and nothing empty', () => {
+    const read = (h: unknown) => parseSolution('<!-- kagaku-solution -->\n```json\n' + JSON.stringify({ id: 'a', qid: 'b', his: h }) + '\n```', 0)?.his
+    expect(read(his({ figure: 'https://example.com/x.png' }))?.figure).toBeUndefined()
+    expect(read({ name: 'x', steps: [] })).toBeUndefined()
+    expect(read(undefined)).toBeUndefined()
+  })
+  it('a question of his notes gets new questions only when he asks', async () => {
+    expect(await wantsCards('d:basic-maths:c1')).toBe(false)
+    expect(await wantsCards('jm-1')).toBe(true)
   })
 })
 

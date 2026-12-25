@@ -13,7 +13,7 @@ import type { Question } from '../content/schema'
 import { buildAsk, type AskExtras } from './build'
 import { isFamilyId, parseFamily, saveFamily, wantsCards, type ParsedFamily } from './family'
 import { refreshTags } from './tags'
-import type { AskRow, ClaudeSolution, FamilyRow, SolutionMethod } from './types'
+import type { AskRow, ClaudeSolution, FamilyRow, HisSolution, SolutionMethod } from './types'
 
 const API = 'https://api.github.com'
 const MIN = 60_000
@@ -170,6 +170,17 @@ const SOLUTION = /<!-- kagaku-solution -->\s*```json\n([\s\S]*?)\n```/
 const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v : undefined)
 const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
+/** Only a drawing travels as a picture, never an address on the net. */
+const drawing = (v: unknown) => (typeof v === 'string' && v.startsWith('data:image/svg+xml;base64,') ? v : undefined)
+
+function parseHis(v: unknown): HisSolution | undefined {
+  const x = (v ?? {}) as Record<string, unknown>
+  const steps = texts(x.steps)
+  const figure = drawing(x.figure)
+  if (!steps.length && !figure) return undefined
+  return { name: text(x.name) ?? 'Uttam ka tareeka', steps, figure, remark: text(x.remark) }
+}
+
 export function parseSolution(body: string, at: number): ClaudeSolution | undefined {
   const m = body.match(SOLUTION)
   if (!m) return undefined
@@ -187,7 +198,7 @@ export function parseSolution(body: string, at: number): ClaudeSolution | undefi
     new: text(x.new),
     limits: text(x.limits),
   }))
-  return { id: j.id, qid: j.qid, tag: text(j.tag), at, answer: j.answer, agrees: typeof j.agrees === 'boolean' ? j.agrees : undefined, uses: texts(j.uses), methods, saved: text(j.saved), note: text(j.note), ...(j.more === true && { more: true }) }
+  return { id: j.id, qid: j.qid, tag: text(j.tag), at, answer: j.answer, agrees: typeof j.agrees === 'boolean' ? j.agrees : undefined, uses: texts(j.uses), methods, saved: text(j.saved), note: text(j.note), his: parseHis(j.his), ...(j.more === true && { more: true }) }
 }
 
 /** Reads every comment since the last look. Returns how many solutions arrived. */
@@ -305,9 +316,17 @@ export function startAsk(): () => void {
 
 // ---------------------------------------------------------------------------- for the screens
 
-export function useAsk(qid: string | undefined): { ask?: AskRow; solution?: ClaudeSolution; family?: FamilyRow } | undefined {
+/** Says something itself, besides keeping his own solution. */
+const speaks = (s: ClaudeSolution) => !!(s.methods.length || s.uses.length || s.note || s.saved || s.agrees === false)
+
+/** His own ways for this question, each once: sent again under the same name, the newer one counts. */
+export function hisWays(sols: ClaudeSolution[]): HisSolution[] {
+  return [...new Map(sols.flatMap((s) => (s.his ? [[s.his.name, s.his] as const] : []))).values()]
+}
+
+export function useAsk(qid: string | undefined): { ask?: AskRow; solution?: ClaudeSolution; his: HisSolution[]; family?: FamilyRow } | undefined {
   return useLiveQuery(async () => {
-    if (!qid) return {}
+    if (!qid) return { his: [] }
     const [asks, sols, families] = await Promise.all([
       db.asks.where('qid').equals(qid).sortBy('at'),
       db.solutions.where('qid').equals(qid).sortBy('at'),
@@ -319,7 +338,8 @@ export function useAsk(qid: string | undefined): { ask?: AskRow; solution?: Clau
     const all = own ? [own] : families
     return {
       ask: asks.at(-1),
-      solution: sols.at(-1),
+      solution: sols.filter(speaks).at(-1),
+      his: hisWays(sols),
       family: last && { ...last, cards: all.flatMap((f) => f.cards), problems: all.flatMap((f) => f.problems) },
     }
   }, [qid])

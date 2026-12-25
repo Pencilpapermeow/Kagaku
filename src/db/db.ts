@@ -281,6 +281,9 @@ export class KagakuDB extends Dexie {
     this.version(8).stores({ noteDocs: 'id, order, *chapterIds', noteFiles: 'id' })
     // v9: what is in each pack, in short (engine/digest.ts), so screens never walk through all questions.
     this.version(9).stores({ digests: 'id' })
+    // v10: his own solutions ("Uttam bachwa ka solution") come with the solver's comments; an older app
+    // version left them out, so all comments are read once more.
+    this.version(10).upgrade((tx) => tx.table('kv').delete('ask-cursor'))
   }
 }
 

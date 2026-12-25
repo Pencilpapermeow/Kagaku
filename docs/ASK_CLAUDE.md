@@ -38,5 +38,11 @@ normal Pro limit.
 - **His message** always gets a short personal reply (`NOTE`; the script refuses a solution without it), shown first, above
   the methods. If he asks there for more questions, the solution carries `more: true` and a second family follows; asked
   on a Bhatthi question, it joins the family of the PYQ behind it (`saveFamily`).
+- **Questions of his notes** (To Remember, ids `d:...`) have the button too (his wish, 25 Dec 2026). The script takes their
+  drawing and Why from the pack, Chachu does what the message asks (a doubt gets a reply, no full solution needed), and
+  new questions are forged only when he asks for them (`wantsCards`, `MORE: yes`).
+- **His own solution**: he adds photos of his page (at most `MAX_PHOTOS`; a big one travels in parts, `kagaku-pic <id> his1 jpg 2/3`)
+  or types it. The solver writes it up as `MINE` (`his` in the JSON: name, steps, drawing, remark), and it stays under the
+  question for good as "Uttam bachwa ka solution", above Claude's own (`HisWay`). Sent again under the same name it is replaced.
 - The token needs **Issues: Read and write** for `kagaku-content` (Contents: Read stays for the packs).
 - Tests: `src/ask/ask.test.ts`, `tests/e2e/ask.spec.ts` (GitHub stand-in: `src/test/fakeIssues.ts`).
