@@ -77,6 +77,8 @@ export function check(q: Question, r: Response | undefined, fixed?: unknown): Ve
       const ok = Object.entries(key).every(([l, want]) => sameSet(r.pairs[l] ?? [], Array.isArray(want) ? want : [want]))
       return v(ok)
     }
+    case 'proof':
+      return none
     case 'ordering':
       return r.kind === 'order' ? v(r.ids.length === (answer as string[]).length && r.ids.every((id, i) => id === (answer as string[])[i])) : v(false)
   }
@@ -179,6 +181,8 @@ export function answerInWords(q: Question, fixed?: unknown): string {
           return `${l}${left ? ` ${left}` : ''} → ${right.join(', ')}`
         })
         .join('\n')
+    case 'proof':
+      return typeof a === 'string' ? a : ''
     case 'ordering':
       return (a as string[]).map((id) => q.items.find((i) => i.id === id)?.text ?? id).join(' → ')
   }
@@ -204,6 +208,8 @@ export function describeAnswer(q: Question, fixed?: unknown): string {
       return Object.entries(a as Record<string, string | string[]>)
         .map(([l, rr]) => `${l} → ${Array.isArray(rr) ? rr.join(', ') : rr}`)
         .join('; ')
+    case 'proof':
+      return typeof a === 'string' ? a : 'Nil'
     case 'ordering': {
       const items = q.format === 'ordering' ? q.items : []
       return (a as string[]).map((id) => items.find((i) => i.id === id)?.text ?? id).join(' → ')

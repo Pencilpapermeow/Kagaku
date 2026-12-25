@@ -396,7 +396,7 @@ export function startAsk(): () => void {
 // ---------------------------------------------------------------------------- for the screens
 
 /** Says something itself, besides keeping his own solution. */
-const speaks = (s: ClaudeSolution) => !!(s.lesson || s.methods.length || s.uses.length || s.note || s.saved || s.agrees === false)
+export const speaks = (s: ClaudeSolution) => !!(s.lesson || s.methods.length || s.uses.length || s.note || s.saved || s.agrees === false)
 
 /** His own ways for this question, each once: sent again under the same name, the newer one counts. */
 export function hisWays(sols: ClaudeSolution[]): HisSolution[] {

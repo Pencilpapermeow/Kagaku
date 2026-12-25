@@ -53,6 +53,9 @@ Common fields: `chapter` (required), `stem` (required: the full question text), 
 | `truefalse` | — | `true` |
 | `match` | `left: [{id,text}]`, `right: [{id,text}]` | `{"P":"2","Q":["1","3"]}` |
 | `ordering` | `items: [{id,text}]` | `["c","a","b"]` (first to last as the stem asks) |
+| `proof` | `shelf`: `ja` / `olympiad` / `theorem`, `title?`, `proofs?: [{name, text, image?, limits?}]` | rich text, or left out ("Nil") |
+
+**`proof` (Proof Ghar)**: anything worked out on paper. It is never checked or counted. Only in packs whose id starts with `proof-`, and such a pack holds nothing else. `proofs` are ready proofs, one per road; his own and Chachu's gather under them in the app.
 
 **Example** (mixed form, with a diagram):
 

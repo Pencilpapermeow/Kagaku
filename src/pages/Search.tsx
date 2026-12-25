@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Search } from 'lucide-react'
+import { db } from '../db/db'
 import { useChapters } from '../db/queries'
 import { buildSearchIndex, searchIndex, type Hits } from '../engine/search'
 import { Rich } from '../ui/content'
@@ -50,10 +51,13 @@ export function SearchPage() {
     }
   }, [words])
   // A tag like JM35-042 goes straight to its question.
-  const [tagged, setTagged] = useState<{ id: string; label: string }>()
+  const [tagged, setTagged] = useState<{ id: string; label: string; proof: boolean }>()
   useEffect(() => {
     let alive = true
-    void findByTag(q).then((id) => alive && setTagged(id ? { id, label: q.toUpperCase() } : undefined))
+    void findByTag(q).then(async (id) => {
+      const proof = !!id && (await db.questions.get(id))?.format === 'proof'
+      if (alive) setTagged(id ? { id, label: q.toUpperCase(), proof } : undefined)
+    })
     return () => {
       alive = false
     }
@@ -75,7 +79,7 @@ export function SearchPage() {
       ) : (
         <div className="search-results">
           {tagged && (
-            <Link to="/pyq/solve" className="card result" onClick={() => savePyqSet({ title: tagged.label, ids: [tagged.id], at: 0 })}>
+            <Link to={tagged.proof ? `/proofs/q/${encodeURIComponent(tagged.id)}` : '/pyq/solve'} className="card result" onClick={() => !tagged.proof && savePyqSet({ title: tagged.label, ids: [tagged.id], at: 0 })}>
               <TagPill qid={tagged.id} />
               <b>Open this question</b>
             </Link>
@@ -105,7 +109,7 @@ export function SearchPage() {
             <section>
               <h2 className="section-title small">Questions</h2>
               {qHits.map((x) => (
-                <Link key={x.id} to={`/c/${x.chapter}?tab=practice`} className="card result">
+                <Link key={x.id} to={x.format === 'proof' ? `/proofs/q/${encodeURIComponent(x.id)}` : `/c/${x.chapter}?tab=practice`} className="card result">
                   <span className="muted small">{name.get(x.chapter)}</span>
                   <QuestionSnippet q={x} />
                 </Link>

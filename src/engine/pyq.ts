@@ -6,7 +6,7 @@ import { db, type AttemptRow, type QuestionRow } from '../db/db'
 import { isEmpty, type Response } from './marking'
 import type { Question, QuestionFormat } from '../content/schema'
 import { BASE_CHAPTERS } from '../content/syllabus'
-import { BANK_EXAMS, isDrillPack, loadContent, type ChapterDigest } from './digest'
+import { BANK_EXAMS, isDrillPack, loadContent, PROOF_PREFIX, type ChapterDigest } from './digest'
 
 export type BankId = 'ja' | 'jm'
 export const BANK_IDS: BankId[] = ['ja', 'jm']
@@ -59,6 +59,7 @@ function eachPyq(bank: BankId, d: ChapterDigest, fn: (id: string, year: number) 
  */
 async function refsFromIndex(bank: BankId): Promise<PyqRef[]> {
   const out: PyqRef[] = []
+  const written = new Set(await db.questions.where('packId').startsWith(PROOF_PREFIX).primaryKeys())
   const chapterIds = [...new Set([...BASE_CHAPTERS.map((c) => c.id), ...(await db.chapters.toCollection().primaryKeys())])]
   const byChapter = await Promise.all(chapterIds.map((c) => db.questions.where('chapter').equals(c).primaryKeys()))
   const chapterOf = new Map<string, string>()
@@ -70,7 +71,7 @@ async function refsFromIndex(bank: BankId): Promise<PyqRef[]> {
     lists.forEach((ids, i) =>
       ids.forEach((id) => {
         const chapter = chapterOf.get(id)
-        if (chapter) out.push({ id, year: years[i], chapter })
+        if (chapter && !written.has(id)) out.push({ id, year: years[i], chapter })
       }),
     )
   }
@@ -88,14 +89,14 @@ export async function pyqByChapter(bank: BankId, chapter: string): Promise<Quest
   const rows = parts.some((p) => isDrillPack(p.pack))
     ? (await Promise.all(parts.filter((p) => p.d.bank.some((b) => b)).map((p) => db.questions.where('packId').equals(p.pack).toArray()))).flat().filter((q) => q.chapter === chapter)
     : await db.questions.where('chapter').equals(chapter).toArray()
-  return rows.filter((q) => bankOf(q.source) === bank)
+  return rows.filter((q) => q.format !== 'proof' && bankOf(q.source) === bank)
 }
 
 export async function pyqByYear(bank: BankId, year: number): Promise<QuestionRow[]> {
   const lists = await Promise.all(
     BANKS[bank].exams.map((exam) => yearRange(exam, year).toArray()),
   )
-  return lists.flat()
+  return lists.flat().filter((q) => q.format !== 'proof')
 }
 
 // ---- progress ----

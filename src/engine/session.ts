@@ -106,7 +106,8 @@ export async function buildPractice(p: SessionParams): Promise<Question[]> {
   const rng = makeRng(p.seed)
   // Either the question itself or only its id: those are read once chosen.
   let pool: { id: string; format: QuestionFormat; q?: Question }[] = []
-  const whole = (list: Question[]) => list.map((q) => ({ id: q.id, format: q.format, q }))
+  // Bookmarks can hold a proof: practice has nothing to check there.
+  const whole = (list: Question[]) => list.filter((q) => q.format !== 'proof').map((q) => ({ id: q.id, format: q.format, q }))
   const inChapters = <T extends { chapter: string }>(x: T) => !p.chapters || p.chapters.includes(x.chapter)
 
   if (p.mode === 'mistakes') {

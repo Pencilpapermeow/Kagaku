@@ -8,7 +8,7 @@
 
 import { db, type KagakuDB, type QuestionRow, type RememberRow } from '../db/db'
 import { onRevived } from '../db/health'
-import { FORMATS, type Question, type QuestionFormat } from '../content/schema'
+import { FORMATS, SHELVES, type ProofQuestion, type Question, type QuestionFormat } from '../content/schema'
 import { factsOf, generateFrom, levelOf } from './generate'
 import type { FamilyRow } from '../ask/types'
 import { makeRng } from './rng'
@@ -37,6 +37,9 @@ export interface ChapterDigest {
   /** Level 1–4 (drill and solver's questions), and 1 if it asks a concept (solver) or was made from the notes (drill). */
   level?: Uint8Array
   concept?: Uint8Array
+  /** Proof Ghar only: index in SHELVES, and 1 where the pack brings no answer. */
+  shelf?: Uint8Array
+  nil?: Uint8Array
   remember: number
   facts: number
   /** Formats of the questions its To Remember items turn into. */
@@ -68,17 +71,22 @@ export interface Content {
   missing: Set<string>
   rows: DigestRow[]
   byChapter: Map<string, Part[]>
+  /** Proof Ghar. Kept apart, so no count, practice, test or PYQ list ever meets a question that can't be checked. */
+  proofs: Map<string, Part[]>
   /** Chapter → cards made from solved questions. */
   families: Map<string, number>
 }
 
 export const isDrillPack = (pack: string) => pack.startsWith('drill-')
+export const PROOF_PREFIX = 'proof-'
+export const isProofPack = (pack: string) => pack.startsWith(PROOF_PREFIX)
 
 type QuestionIn = Omit<QuestionRow, 'packId' | 'origin'>
 type RememberIn = Omit<RememberRow, 'packId'>
 
 export function digestOf(id: string, at: number, questions: QuestionIn[], remember: RememberIn[]): DigestRow {
   const drill = isDrillPack(id)
+  const proof = isProofPack(id)
   const qs = new Map<string, QuestionIn[]>()
   const rs = new Map<string, RememberIn[]>()
   const into = <T extends { chapter: string }>(m: Map<string, T[]>, x: T) => {
@@ -111,12 +119,16 @@ export function digestOf(id: string, at: number, questions: QuestionIn[], rememb
         level: Uint8Array.from(list, (q) => levelOf(q as Question) ?? 1),
         concept: Uint8Array.from(list, (q) => (q.tags.includes('made') ? 1 : 0)),
       }),
+      ...(proof && {
+        shelf: Uint8Array.from(list, (q) => SHELVES.indexOf((q as ProofQuestion).shelf)),
+        nil: Uint8Array.from(list, (q) => ((q as ProofQuestion).answer ? 0 : 1)),
+      }),
       remember: items.length,
       facts: items.reduce((n, r) => n + factsOf(r).length, 0),
       made,
     }
   }
-  const care = (x: { verified: string; uncertain?: string }) => x.verified === 'unverified' || !!x.uncertain
+  const care = (x: { verified: string; uncertain?: string }) => !proof && (x.verified === 'unverified' || !!x.uncertain)
   return { id, v: versionOf(id), at, chapters, careQ: questions.filter(care).map((q) => q.id), careR: remember.filter(care).map((r) => r.id), rem: remember.map((r) => r.id), questions: questions.length }
 }
 
@@ -181,17 +193,19 @@ async function read(of: KagakuDB): Promise<Content> {
   const [user, cards] = await Promise.all([of.questions.where('packId').equals('user').toArray(), of.families.toArray()])
   rows.push(digestOf('user', 0, user, []), await familyDigest(of, cards))
   const byChapter = new Map<string, Part[]>()
+  const proofs = new Map<string, Part[]>()
   for (const r of rows)
     for (const [c, d] of Object.entries(r.chapters)) {
-      const list = byChapter.get(c)
+      const m = isProofPack(r.id) ? proofs : byChapter
+      const list = m.get(c)
       if (list) list.push({ pack: r.id, d })
-      else byChapter.set(c, [{ pack: r.id, d }])
+      else m.set(c, [{ pack: r.id, d }])
     }
   const families = new Map<string, number>()
   for (const f of cards) families.set(f.chapter, (families.get(f.chapter) ?? 0) + 1)
   // The missing ones are made a moment later, when the screen has what it needs.
   if (missing.size) setTimeout(() => void fillDigests().catch(() => {}), 1500)
-  return { complete: !missing.size, missing, rows, byChapter, families }
+  return { complete: !missing.size, missing, rows, byChapter, proofs, families }
 }
 
 /** A problem in one number, so counting thousands of them reads none: format, 10 × level, 100 if it asks a concept. */
@@ -234,7 +248,7 @@ export async function chapterParts(chapter: string): Promise<Part[]> {
     const waiting = (await db.packs.bulkGet([...content.missing])).some((p) => p?.chapters.includes(chapter))
     if (waiting) {
       const [qs, rs] = await Promise.all([db.questions.where('chapter').equals(chapter).toArray(), db.remember.where('chapter').equals(chapter).toArray()])
-      const packs = [...new Set([...qs, ...rs].map((x) => x.packId))].filter((pack) => pack !== FAMILY)
+      const packs = [...new Set([...qs, ...rs].map((x) => x.packId))].filter((pack) => pack !== FAMILY && !isProofPack(pack))
       return [
         ...packs.map((pack) => ({
           pack,

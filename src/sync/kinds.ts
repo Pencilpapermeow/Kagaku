@@ -11,6 +11,7 @@ import { deletePaper } from '../paper/store'
 import { paperMediaTag, type UserPaperRow } from '../paper/types'
 import type { FileChange, RemoteStore, RemoteTree } from './github'
 import { PROGRESS_KINDS } from './progress'
+import { proofPhotos, proofWork } from './proofs'
 
 export interface LocalItem {
   fp: string
@@ -281,7 +282,7 @@ const packs: Kind = {
 }
 
 // Progress last: its questions (papers, packs) are then already here.
-export const KINDS: Kind[] = [ink, notes, papers, packs, ...PROGRESS_KINDS]
+export const KINDS: Kind[] = [ink, notes, papers, packs, proofPhotos, proofWork, ...PROGRESS_KINDS]
 
 /** Ids of a kind's items in the repo (its main files). */
 export function remoteIds(kind: Kind, remote: RemoteTree): string[] {

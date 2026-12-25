@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { Atom, CalendarClock, ChevronRight, ClipboardPlus, Download, Flame, FlaskConical, Landmark, NotebookPen, ShieldCheck, Sigma, Target } from 'lucide-react'
+import { Atom, CalendarClock, ChevronRight, ClipboardPlus, Download, Flame, FlaskConical, Landmark, NotebookPen, ScrollText, ShieldCheck, Sigma, Target } from 'lucide-react'
 import { SUBJECTS, type SubjectId } from '../content/syllabus'
 import { subjectTotals, useChapterStats, useChapters, useContentCounts, useGaltiCount, useToday } from '../db/queries'
 import { setSetting, useSettings } from '../db/settings'
@@ -9,6 +9,7 @@ import { InstallHelp, isInstalled } from '../ui/install'
 import { useReviewCounts } from '../engine/review'
 import { BANK_IDS, BANKS } from '../engine/pyq'
 import { usePyqTotals } from './pyq/data'
+import { useProofTotals } from '../engine/proofs'
 
 export const SUBJECT_ICON: Record<SubjectId, typeof Atom> = { phy: Atom, chem: FlaskConical, math: Sigma }
 export const SUBJECT_COLOR: Record<SubjectId, string> = { phy: 'var(--phy)', chem: 'var(--chem)', math: 'var(--math)' }
@@ -35,6 +36,7 @@ export function HomePage() {
   const galtiActive = useGaltiCount()
   const review = useReviewCounts()
   const pyq = usePyqTotals()
+  const proofs = useProofTotals()
   const hasPyq = !!pyq && pyq.ja.total + pyq.jm.total > 0
   const nav = useNavigate()
   const days = daysUntil(settings.examDate)
@@ -137,6 +139,20 @@ export function HomePage() {
           </div>
         </section>
       )}
+
+      <section>
+        <h2 className="section-title">On paper</h2>
+        <Link to="/proofs" className="card quick">
+          <div className="tile tone-accent">
+            <ScrollText size={22} />
+          </div>
+          <div className="quick-body">
+            <b>Proof Ghar</b>
+            <p className="muted small">{proofs?.total ? `Written questions, olympiads, theorems · ${proofs.done}/${proofs.total}` : 'Written questions, olympiads, theorems with all their proofs'}</p>
+            {!!proofs?.total && <Bar value={proofs.done} max={proofs.total} />}
+          </div>
+        </Link>
+      </section>
 
       <section>
         <h2 className="section-title">Subjects</h2>

@@ -23,6 +23,8 @@ export function responseToAnswer(q: Question, r: Response): Question['answer'] |
       return r.kind === 'match' ? Object.fromEntries(Object.entries(r.pairs).map(([k, v]) => [k, v.length === 1 ? v[0] : v])) : undefined
     case 'ordering':
       return r.kind === 'order' ? r.ids : undefined
+    case 'proof':
+      return undefined
   }
 }
 

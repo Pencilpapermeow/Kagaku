@@ -111,6 +111,18 @@ list and pages on the device (`noteDocs`, `noteFiles`), `frame.ts` runs a page i
 or access to the app, `NotePage.tsx` is the reader (contents, opens at the last place). No PDFs or page pictures:
 he wants live notes, and he decides which notes go in.
 
+## Proof Ghar (`src/engine/proofs.ts`, `src/pages/proofs/`, 26 Dec 2026)
+
+Home → Proof Ghar: written questions of IIT-JEE, olympiad problems, formulas and theorems, each with as many proofs as gather under it.
+His rules: a section of its own, the app never stops him there, an answer may be "Nil" until he or Chachu fills it, and it must stay open for years of filling.
+
+- **Kept apart by the pack's name** (`proof-…`, `isProofPack`): the digest puts these packs into `content.proofs` instead of `byChapter`, so practice, tests,
+  PYQ counts, chapter counts and the review queue never see them. The importer refuses a `proof` question in any other pack.
+- **What he writes** is in `proofWork` (kinds `way`, `answer`, `done`, `item`) and `proofPhotos` (Dexie v11): in backups, and synced one file per row (`src/sync/proofs.ts`: `proofs/`, `proof-photos/`; the later one wins).
+- **Answer shown**: his own, else the pack's, else the last final result from Chachu, else "Nil". All of Chachu's solutions stay, not only the newest.
+- `AskCard` is the same as everywhere; `buildAsk` adds the printed answer and the names of the proofs that are there, and sends no key. The solver's rules: "Proof Ghar" in `tools/ask/SOLVE.md`.
+- An entry he added himself lives in `proofWork` (kind `item`), id `own-…`; its tag `generated` makes it travel to Chachu whole.
+
 ## Speed and lost storage (24 Dec 2026)
 
 - `src/engine/digest.ts`: one small row per pack (ids, formats, years, topics). Every count and list comes

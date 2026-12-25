@@ -111,7 +111,9 @@ export function AskCard({ q, response, timeMs }: { q: Question; response?: Respo
             maxLength={2000}
             aria-label="Message to Claude"
             placeholder={
-              isDrill(q)
+              q.format === 'proof'
+                ? 'Message to Chachu: a doubt, another proof, or yours to check'
+                : isDrill(q)
                 ? 'Message to Chachu: a doubt, your own solution, or new questions'
                 : 'Message to Chachu: a doubt, a concept from zero, or a Bhatthi'
             }
@@ -122,7 +124,7 @@ export function AskCard({ q, response, timeMs }: { q: Question; response?: Respo
         <div className="row gap wrap">
           {state.solution && !writing ? (
             <button type="button" className="link-btn" onClick={() => setWriting(true)}>
-              <PenLine size={15} /> Ask again about this question
+              <PenLine size={15} /> {q.format === 'proof' ? 'Ask for another proof, or a doubt' : 'Ask again about this question'}
             </button>
           ) : (
             <Button variant="primary" icon={<Sparkles size={17} />} disabled={busy || (!!state.solution && !note.trim() && !photos.length)} onClick={send}>

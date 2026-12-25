@@ -88,6 +88,8 @@ Features need a paid, capable AI; content can keep coming after 10 Nov through t
 - [x] 24 Dec, his order: no cards to read any more. The solver asks the concept itself (is the statement, the explanation, the limit right; find the mistake; ...), each concept from 4 to 7 angles, then the problems as before. They have their own place, "Chachu ki Bhatthi" (instead of "Questions only"), where he chooses the toughness; "From To Remember" holds only what comes from the notes
 - [x] 25 Dec, his order: Chachu can be asked under the questions of his notes too, with photos of his page; his own solution stays there as "Uttam bachwa ka solution" with Chachu's remark
 - [x] 25 Dec, discussed point by point, then "shuru kijiye": Chachu stays awake 25 minutes and takes 25 questions per chat; a message gets a detailed answer, no message the short one; asked again he sees his earlier answer; "Chachu ki thaali" (several questions, one message, one lesson); the Bhatthi only on request, as a shunyakaran of those PYQs with Bachao; his shelf per chapter also knows the questions of the notes, his own ways and the lessons
+- [x] 26 Dec, his idea: **Proof Ghar**, a part of its own for written questions, olympiads and proofs of every formula (many proofs in one place, his own with photos, Chachu's, answers "Nil" until filled)
+- [ ] Proof Ghar: the rest of the written IIT-JEE questions (Mathematics from chapter 4 of his Arihant book, all of Physics and Chemistry), as soon as he attaches the books
 - [x] 25 Dec: Notes count chapters, not pages (Chemistry 13, not 43)
 - [ ] After JEE Advanced: a compact archive of old solutions, so that a new device needn't read every comment; olympiad PYQs with proofs checked from photos
 

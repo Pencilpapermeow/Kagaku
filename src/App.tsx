@@ -20,6 +20,9 @@ import { ReviewPage } from './pages/Review'
 import { PyqPage } from './pages/pyq/Bank'
 import { PyqListPage } from './pages/pyq/List'
 import { PyqSolvePage } from './pages/pyq/Solve'
+import { ProofGharPage } from './pages/proofs/Ghar'
+import { ProofListPage } from './pages/proofs/List'
+import { ProofItemPage } from './pages/proofs/Item'
 import { useSettings } from './db/settings'
 import { startAsk } from './ask/engine'
 import { ThaaliPage, ThaalisPage } from './ask/Thaali'
@@ -133,6 +136,9 @@ export function App() {
           <Route path="/pyq/:bank" element={<PyqPage />} />
           <Route path="/pyq/:bank/c/:chapter" element={<PyqListPage />} />
           <Route path="/pyq/:bank/y/:year" element={<PyqListPage />} />
+          <Route path="/proofs" element={<ProofGharPage />} />
+          <Route path="/proofs/q/:id" element={<ProofItemPage />} />
+          <Route path="/proofs/:shelf/:chapter" element={<ProofListPage />} />
           <Route path="/tests" element={<TestsPage />} />
           <Route path="/tests/new" element={<TestBuilderPage />} />
           <Route

@@ -20,7 +20,7 @@ export const zRich = z.string().max(20_000)
 export const zMedia = z.string().min(1)
 export const zChapterId = z.string().regex(/^(phy|chem|math)\.[a-z0-9-]+$/, 'chapter id looks like "phy.ray-optics"')
 
-export const FORMATS = ['single', 'multiple', 'integer', 'numerical', 'assertion', 'truefalse', 'match', 'ordering'] as const
+export const FORMATS = ['single', 'multiple', 'integer', 'numerical', 'assertion', 'truefalse', 'match', 'ordering', 'proof'] as const
 export type QuestionFormat = (typeof FORMATS)[number]
 
 export const FORMAT_LABEL: Record<QuestionFormat, string> = {
@@ -32,7 +32,15 @@ export const FORMAT_LABEL: Record<QuestionFormat, string> = {
   truefalse: 'True / False',
   match: 'Match the following',
   ordering: 'Arrange in order',
+  proof: 'Proof / written',
 }
+
+/** Formats whose answer the app can check. A proof lives in Proof Ghar only (engine/proofs.ts). */
+export const CHECKED_FORMATS: QuestionFormat[] = FORMATS.filter((f) => f !== 'proof')
+
+/** The shelves of Proof Ghar. */
+export const SHELVES = ['ja', 'olympiad', 'theorem'] as const
+export type Shelf = (typeof SHELVES)[number]
 
 export const zVerified = z.enum(['official', 'checked', 'unverified'])
 export type Verified = z.infer<typeof zVerified>
@@ -147,9 +155,25 @@ export const zQuestion = z.discriminatedUnion('format', [
       answer: z.array(z.string()).min(2),
     })
     .strict(),
+  // "Prove that", "show that", "find the locus": worked out on paper. Nothing here is ever checked or
+  // counted, and the answer may be missing ("Nil") until he or Chachu writes it.
+  z
+    .object({
+      ...questionBase,
+      format: z.literal('proof'),
+      shelf: z.enum(SHELVES),
+      /** Name of the theorem or problem ("Pythagoras theorem"). */
+      title: z.string().max(200).optional(),
+      /** Final result as rich text. */
+      answer: zRich.min(1).optional(),
+      /** Ready proofs, each by another road. */
+      proofs: z.array(z.object({ name: z.string().min(1).max(200), text: zRich.min(1), image: zMedia.optional(), limits: zRich.optional() }).strict()).max(30).optional(),
+    })
+    .strict(),
 ])
 export type PackQuestion = z.input<typeof zQuestion>
 export type Question = z.output<typeof zQuestion> & { id: string }
+export type ProofQuestion = Extract<Question, { format: 'proof' }>
 
 export const zPassage = z
   .object({

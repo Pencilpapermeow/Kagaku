@@ -1,11 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useLive } from '../db/live'
-import { Anvil, BookOpen, Brain, EyeOff, Eye, Landmark, ListChecks, NotebookPen, PenLine, Play, Sparkles, StickyNote, Trash2 } from 'lucide-react'
+import { Anvil, BookOpen, Brain, EyeOff, Eye, Landmark, ListChecks, NotebookPen, PenLine, Play, ScrollText, Sparkles, StickyNote, Trash2 } from 'lucide-react'
 import { db, newNoteUid, type RememberRow } from '../db/db'
 import { useChapter, useChapterStats } from '../db/queries'
 import { getSubject } from '../content/syllabus'
-import { FORMATS, FORMAT_LABEL, type QuestionFormat } from '../content/schema'
+import { FORMATS, FORMAT_LABEL, SHELVES, type QuestionFormat } from '../content/schema'
 import { Button, Chip, Empty, Tabs, TopBar, Waiting, cx, toast } from '../ui/kit'
 import { MathBlock, MediaImage, Rich } from '../ui/content'
 import { SUBJECT_COLOR } from './Home'
@@ -15,6 +15,7 @@ import { InkCard } from '../ink/InkCard'
 import { ChapterNotes } from '../notes/NoteList'
 import { Drills, useDrills } from './Drills'
 import { chapterParts, isDrillPack, loadContent } from '../engine/digest'
+import { useProofTotals } from '../engine/proofs'
 import { FAMILY_PACK } from '../ask/family'
 import { BANK_IDS, BANKS, type BankId } from '../engine/pyq'
 
@@ -222,8 +223,16 @@ function PracticeTab({ chapter }: { chapter: string }) {
     return { questions, other, bhatthi, parents: content.families.get(chapter) ?? 0, pyq, facts, children, generated: facts + children, galti, formats: [...formats.entries()] }
   })
   const go = (m: string, f?: string) => nav(`/practice?c=${encodeURIComponent(chapter)}&m=${m}${f ? `&f=${f}` : ''}`)
+  const proofs = useProofTotals(chapter)
+  const ghar = !!proofs?.total && (
+    <button type="button" className="card action" onClick={() => nav(`/proofs/${SHELVES[proofs.shelves.findIndex((n) => n > 0)]}/${chapter}`)}>
+      <ScrollText size={20} />
+      <b>Proof Ghar</b>
+      <span className="muted small">{proofs.total} · on paper</span>
+    </button>
+  )
   if (!data) return <Waiting />
-  if (!data.questions && !data.generated && !data.bhatthi)
+  if (!data.questions && !data.generated && !data.bhatthi && !ghar)
     return (
       <Empty icon={<ListChecks />} title="No questions yet">
         Questions for this chapter arrive with content packs. Tables and trends in "To Remember" also turn into questions automatically.
@@ -262,6 +271,7 @@ function PracticeTab({ chapter }: { chapter: string }) {
             {[data.children && `${data.children} ${data.children === 1 ? 'problem' : 'problems'}`, data.facts && `${data.facts} facts`, data.children && 'choose the level'].filter(Boolean).join(' · ') || '0'}
           </span>
         </button>
+        {ghar}
         {data.other > 0 && (
           <button type="button" className="card action" onClick={() => go('other')}>
             <Brain size={20} />

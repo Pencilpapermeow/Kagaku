@@ -11,6 +11,7 @@ import type { InkNoteRow } from '../ink/types'
 import type { AskRow, ClaudeSolution, FamilyRow } from '../ask/types'
 import type { NoteDocRow } from '../notes/store'
 import type { DigestRow } from '../engine/digest'
+import type { ProofPhotoRow, ProofWorkRow } from '../engine/proofTypes'
 
 export type Stored<T> = T & { packId: string }
 
@@ -211,6 +212,8 @@ export class KagakuDB extends Dexie {
   noteFiles!: EntityTable<{ id: string; gz: Uint8Array }, 'id'>
   kv!: EntityTable<KvRow, 'key'>
   digests!: EntityTable<DigestRow, 'id'>
+  proofWork!: EntityTable<ProofWorkRow, 'id'>
+  proofPhotos!: EntityTable<ProofPhotoRow, 'id'>
 
   constructor(name = 'kagaku') {
     // Without Dexie's own query cache: it hands out a question that will never be answered (storage cut
@@ -284,11 +287,13 @@ export class KagakuDB extends Dexie {
     // v10: his own solutions ("Uttam bachwa ka solution") come with the solver's comments; an older app
     // version left them out, so all comments are read once more.
     this.version(10).upgrade((tx) => tx.table('kv').delete('ask-cursor'))
+    // v11: Proof Ghar. What he writes there (proofs, answers, his own problems); photos apart, so lists stay quick.
+    this.version(11).stores({ proofWork: 'id, qid, kind', proofPhotos: 'id, qid' })
   }
 }
 
 export const CONTENT_TABLES = ['questions', 'remember', 'passages', 'papers', 'chapters', 'media', 'packs'] as const
-export const PROGRESS_TABLES = ['attempts', 'galti', 'bookmarks', 'notes', 'ink', 'qmeta', 'tests', 'days', 'settings'] as const
+export const PROGRESS_TABLES = ['attempts', 'galti', 'bookmarks', 'notes', 'ink', 'qmeta', 'tests', 'days', 'settings', 'proofWork', 'proofPhotos'] as const
 
 export let db = new KagakuDB()
 

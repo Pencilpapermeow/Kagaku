@@ -2,7 +2,7 @@
 // original option ids, because practice shuffles options; the solution refers to them as [[A]].
 
 import { db } from '../db/db'
-import type { Option, Question } from '../content/schema'
+import type { Option, ProofQuestion, Question } from '../content/schema'
 import { FORMAT_LABEL } from '../content/schema'
 import { BASE_CHAPTERS } from '../content/syllabus'
 import { ASSERTION_TEXT, effectiveAnswer, type Response } from '../engine/marking'
@@ -15,7 +15,7 @@ import type { AskPicture, ClaudeSolution, ThaaliRef } from './types'
 /** GitHub allows 65,536 characters per comment; base64 of 45 KB fits. */
 const MAX_BYTES = 45_000
 /** Photos of his handwriting need more, so they travel in parts. */
-const PHOTO_BYTES = 4 * MAX_BYTES
+export const PHOTO_BYTES = 4 * MAX_BYTES
 export const MAX_PHOTOS = 3
 
 export interface AskExtras {
@@ -41,6 +41,7 @@ function optionLine(o: Option): string {
 export function askText(q: Question, passage?: { text: string; image?: string }): string {
   const out: string[] = []
   if (passage) out.push(`Passage: ${passage.text}${passage.image ? ' (picture passage)' : ''}`, '')
+  if (q.format === 'proof' && q.title) out.push(`**${q.title}**`)
   if (q.stem) out.push(q.stem)
   if (q.image) out.push('(picture stem)')
   if (q.askHtml) out.push('(with the drawing from his notes)') // the solver's script takes it from the pack
@@ -90,7 +91,7 @@ async function pixels(blob: Blob): Promise<ImageBitmap | HTMLImageElement> {
   return img
 }
 
-async function shrink(blob: Blob, max = MAX_BYTES): Promise<Blob> {
+export async function shrink(blob: Blob, max = MAX_BYTES): Promise<Blob> {
   const bmp = await pixels(blob)
   for (const [side, quality] of [[1600, 0.8], [1400, 0.75], [1100, 0.7], [900, 0.6], [700, 0.5]] as const) {
     const k = Math.min(1, side / Math.max(bmp.width, bmp.height))
@@ -107,7 +108,7 @@ async function shrink(blob: Blob, max = MAX_BYTES): Promise<Blob> {
   throw new Error('The picture is too big to send.')
 }
 
-function base64(bytes: Uint8Array): string {
+export function base64(bytes: Uint8Array): string {
   let s = ''
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return btoa(s)
@@ -140,6 +141,12 @@ function lastAnswer(s: ClaudeSolution): string {
   return own.filter(Boolean).join('\n').replace(/<!--/g, '').slice(0, 2500)
 }
 
+/** Names of the proofs that stand under it already: a new one should take another road. */
+async function proofsThere(q: ProofQuestion): Promise<string[]> {
+  const [ways, sols] = await Promise.all([db.proofWork.where('qid').equals(q.id).toArray(), db.solutions.where('qid').equals(q.id).toArray()])
+  return [...new Set([...(q.proofs ?? []).map((p) => p.name), ...ways.filter((w) => w.kind === 'way').map((w) => `${w.name || 'unnamed'} (his own)`), ...sols.flatMap((s) => s.methods.map((m) => m.name))])].slice(0, 30)
+}
+
 /** Text inside base64, so the solver doesn't see the key before solving. */
 const hide = (v: unknown) => base64(new TextEncoder().encode(JSON.stringify(v)))
 
@@ -159,6 +166,7 @@ export async function buildAsk(id: string, shown: Question, extras: AskExtras = 
   const answered = hisAnswer(q, shown, extras.response)
   const before = (await db.solutions.where('qid').equals(q.id).sortBy('at')).at(-1)
   const said = before && lastAnswer(before)
+  const proofs = q.format === 'proof' ? await proofsThere(q) : []
   const { thaali } = extras
   const lines = [
     thaali && `THAALI ${thaali.id}: question ${thaali.n} of ${thaali.of}. ${thaali.n === 1 ? 'His message and photos here are for all of them.' : 'His message stands with question 1.'}`,
@@ -166,6 +174,8 @@ export async function buildAsk(id: string, shown: Question, extras: AskExtras = 
     '',
     askText(q, passage),
     '',
+    q.format === 'proof' && (q.answer ? `Printed answer (check it, it can be wrong): ${q.answer}` : 'No answer is printed for this one.'),
+    proofs.length > 0 && `Proofs he already has here: ${proofs.join('; ')}`,
     answered && `He answered: ${answered}`,
     extras.timeMs && extras.timeMs > 3000 && `His time: ${Math.round(extras.timeMs / 1000)} s`,
     photos.length > 0 && `His own work on paper: picture ${photos.map((p) => p.name).join(', ')}`,
@@ -182,7 +192,7 @@ export async function buildAsk(id: string, shown: Question, extras: AskExtras = 
     ch: q.chapter,
     cards: false, // only when his message asks for them
     ...(thaali && { g: thaali.id, gn: thaali.n, go: thaali.of }),
-    ...(q.bonus ? {} : { k: hide(effectiveAnswer(q)) }),
+    ...(q.bonus || q.format === 'proof' ? {} : { k: hide(effectiveAnswer(q)) }),
     ...(q.format === 'single' && q.accept ? { k2: hide(q.accept) } : {}),
     ...(q.format === 'numerical' && q.tolerance ? { tol: q.tolerance } : {}),
   }

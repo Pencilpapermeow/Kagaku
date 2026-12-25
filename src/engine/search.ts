@@ -30,7 +30,7 @@ export function rememberText(r: RememberRow): string {
 }
 
 export function questionText(x: QuestionRow): string {
-  return [x.stem, x.topic ?? '', 'options' in x ? x.options.map((o) => o.text ?? '').join(' ') : '', 'assertion' in x ? `${x.assertion} ${x.reason}` : '', x.source?.label ?? '']
+  return [x.stem, x.topic ?? '', 'options' in x ? x.options.map((o) => o.text ?? '').join(' ') : '', 'assertion' in x ? `${x.assertion} ${x.reason}` : '', x.format === 'proof' ? (x.title ?? '') : '', x.source?.label ?? '']
     .map(plainText)
     .join(' ')
     .toLowerCase()

@@ -93,6 +93,8 @@ function rightResponse(q: Question): Response {
       return { kind: 'match', pairs: Object.fromEntries(Object.entries(q.answer).map(([k, v]) => [k, Array.isArray(v) ? v : [v]])) }
     case 'ordering':
       return { kind: 'order', ids: q.answer }
+    case 'proof':
+      throw new Error('never generated')
   }
 }
 

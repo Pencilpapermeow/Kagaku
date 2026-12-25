@@ -1631,6 +1631,211 @@
        "answer"
       ],
       "additionalProperties": false
+     },
+     {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160,
+        "pattern": "^[A-Za-z0-9._:-]+$"
+       },
+       "chapter": {
+        "type": "string",
+        "pattern": "^(phy|chem|math)\\.[a-z0-9-]+$"
+       },
+       "topic": {
+        "type": "string",
+        "maxLength": 160
+       },
+       "stem": {
+        "default": "",
+        "type": "string",
+        "maxLength": 20000
+       },
+       "image": {
+        "type": "string",
+        "minLength": 1
+       },
+       "passage": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160,
+        "pattern": "^[A-Za-z0-9._:-]+$"
+       },
+       "solution": {
+        "type": "string",
+        "maxLength": 20000
+       },
+       "solutionImage": {
+        "type": "string",
+        "minLength": 1
+       },
+       "askHtml": {
+        "type": "string",
+        "minLength": 1
+       },
+       "solutionHtml": {
+        "type": "string",
+        "minLength": 1
+       },
+       "help": {
+        "maxItems": 24,
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "title": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 160
+          },
+          "text": {
+           "default": "",
+           "type": "string",
+           "maxLength": 20000
+          },
+          "image": {
+           "type": "string",
+           "minLength": 1
+          },
+          "html": {
+           "type": "string",
+           "minLength": 1
+          },
+          "fold": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "title"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "source": {
+        "type": "object",
+        "properties": {
+         "exam": {
+          "type": "string",
+          "maxLength": 80
+         },
+         "year": {
+          "type": "integer",
+          "minimum": 1950,
+          "maximum": 2100
+         },
+         "paper": {
+          "type": "string",
+          "maxLength": 120
+         },
+         "qno": {
+          "type": "string",
+          "maxLength": 20
+         },
+         "label": {
+          "type": "string",
+          "maxLength": 200
+         }
+        },
+        "additionalProperties": false
+       },
+       "verified": {
+        "default": "unverified",
+        "type": "string",
+        "enum": [
+         "official",
+         "checked",
+         "unverified"
+        ]
+       },
+       "tags": {
+        "default": [],
+        "maxItems": 30,
+        "type": "array",
+        "items": {
+         "type": "string",
+         "maxLength": 60
+        }
+       },
+       "difficulty": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 3
+       },
+       "seconds": {
+        "type": "integer",
+        "minimum": 10,
+        "maximum": 900
+       },
+       "uncertain": {
+        "type": "string",
+        "maxLength": 500
+       },
+       "bonus": {
+        "type": "boolean"
+       },
+       "format": {
+        "type": "string",
+        "const": "proof"
+       },
+       "shelf": {
+        "type": "string",
+        "enum": [
+         "ja",
+         "olympiad",
+         "theorem"
+        ]
+       },
+       "title": {
+        "type": "string",
+        "maxLength": 200
+       },
+       "answer": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 20000
+       },
+       "proofs": {
+        "maxItems": 30,
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 200
+          },
+          "text": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 20000
+          },
+          "image": {
+           "type": "string",
+           "minLength": 1
+          },
+          "limits": {
+           "type": "string",
+           "maxLength": 20000
+          }
+         },
+         "required": [
+          "name",
+          "text"
+         ],
+         "additionalProperties": false
+        }
+       }
+      },
+      "required": [
+       "chapter",
+       "format",
+       "shelf"
+      ],
+      "additionalProperties": false
      }
     ]
    }
@@ -2160,7 +2365,8 @@
             "assertion",
             "truefalse",
             "match",
-            "ordering"
+            "ordering",
+            "proof"
            ]
           },
           "additionalProperties": {
@@ -2250,7 +2456,8 @@
                "assertion",
                "truefalse",
                "match",
-               "ordering"
+               "ordering",
+               "proof"
               ]
              },
              "additionalProperties": {

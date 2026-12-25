@@ -1,5 +1,5 @@
 // Every stored question has a permanent tag: JM35-042 = JEE Main, his chapter 35, question 42.
-// JA = JEE Advanced/IIT-JEE, KG = Kagaku drills. The list (tags.json) lives in the content repo,
+// JA = JEE Advanced/IIT-JEE, KG = Kagaku drills, PF = Proof Ghar (olympiads, theorems). The list (tags.json) lives in the content repo,
 // where numbers are only ever added, so a tag always means the same question.
 
 import { useEffect, useState } from 'react'
@@ -45,7 +45,7 @@ export function useTag(qid: string | undefined): string | undefined {
 
 /** "jm35-42", "JM 35 042" → the question's id. */
 export async function findByTag(text: string): Promise<string | undefined> {
-  const m = text.trim().match(/^(jm|ja|kg)\s*-?\s*(\d{1,3})\s*[-\s.]\s*(\d{1,4})$/i)
+  const m = text.trim().match(/^(jm|ja|kg|pf)\s*-?\s*(\d{1,3})\s*[-\s.]\s*(\d{1,4})$/i)
   if (!m) return undefined
   const tag = `${m[1].toUpperCase()}${m[2].replace(/^0+/, '').padStart(2, '0')}-${m[3].replace(/^0+/, '').padStart(3, '0')}`
   for (const [id, t] of await load()) if (t === tag) return id

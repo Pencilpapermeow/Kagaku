@@ -191,7 +191,7 @@ function notify(r: SyncReport) {
   window.dispatchEvent(new CustomEvent('kagaku:toast', { detail: `From your other device: ${parts.join(', ')}` }))
 }
 
-const WATCHED = /\/(ink|notes|userPapers|packSources)\//
+const WATCHED = /\/(ink|notes|userPapers|packSources|proofWork|proofPhotos)\//
 /** Changes after every single answer: sent together, and when he leaves the app. */
 const PROGRESS = /\/(attempts|galti|bookmarks|qmeta|tests)\//
 const PROGRESS_EVERY = 120_000

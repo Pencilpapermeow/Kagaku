@@ -4,7 +4,7 @@
 
 import { db, type QMetaRow, type QuestionRow, type RememberRow } from '../db/db'
 import { NOT_YET, useLive } from '../db/live'
-import { loadContent } from './digest'
+import { isProofPack, loadContent, PROOF_PREFIX } from './digest'
 
 export type ReviewItem = { kind: 'question'; q: QuestionRow; meta?: QMetaRow } | { kind: 'remember'; r: RememberRow; meta?: QMetaRow }
 
@@ -29,6 +29,8 @@ async function waitingIds() {
       table.toCollection().primaryKeys(),
       table.where('verified').equals('unverified').primaryKeys(),
       table.where('uncertain').above('').primaryKeys(),
+      // A proof has no key to tick; it is checked by reading it.
+      table.where('packId').startsWith(PROOF_PREFIX).primaryKeys(),
       ...SKIP_PACKS.map((p) => table.where('packId').equals(p).primaryKeys()),
     ])
     const skipped = new Set(skip.flat())
@@ -67,7 +69,7 @@ export async function reviewQueue(filter: ReviewFilter, limit = Infinity): Promi
 export async function reviewCounts(): Promise<{ all: number; care: number } | typeof NOT_YET> {
   const [{ complete, rows }, metas] = await Promise.all([loadContent(), db.qmeta.toArray()])
   if (!complete) return NOT_YET
-  const mine = rows.filter((r) => !SKIP_PACKS.includes(r.id))
+  const mine = rows.filter((r) => !SKIP_PACKS.includes(r.id) && !isProofPack(r.id))
   const reviewed = new Set(metas.filter((m) => m.reviewedAt).map((m) => m.qid))
   let all = mine.reduce((n, r) => n + r.questions + r.rem.length, 0)
   if (reviewed.size) for (const r of mine) for (const ids of [r.rem, ...Object.values(r.chapters).map((d) => d.ids)]) for (const id of ids) if (reviewed.has(id)) all--

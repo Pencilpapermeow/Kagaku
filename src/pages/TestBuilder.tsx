@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check } from 'lucide-react'
 import { SUBJECTS, getSubject, type SubjectId } from '../content/syllabus'
-import { FORMATS, FORMAT_LABEL, type MarkingScheme, type QuestionFormat } from '../content/schema'
+import { CHECKED_FORMATS, FORMAT_LABEL, type MarkingScheme, type QuestionFormat } from '../content/schema'
 import { useChapterStats, useVisibleChapters } from '../db/queries'
 import { createTest } from '../engine/cbt'
 import { SCHEME_PRESETS } from '../engine/marking'
@@ -142,7 +142,7 @@ export function TestBuilderPage() {
           </label>
           <h3 className="section-title small">Formats (none selected = all)</h3>
           <div className="chip-row wrap">
-            {FORMATS.map((f) => (
+            {CHECKED_FORMATS.map((f) => (
               <Chip key={f} active={formats.includes(f)} onClick={() => setFormats(toggle(formats, f))}>
                 {FORMAT_LABEL[f]}
               </Chip>
@@ -164,7 +164,7 @@ export function TestBuilderPage() {
             ))}
           </div>
           <SchemeTable
-            rows={FORMATS.map((f) => ({ key: f, label: FORMAT_LABEL[f], rule: scheme.rules[f] ?? { correct: 0, wrong: 0, unattempted: 0, partial: false } }))}
+            rows={CHECKED_FORMATS.map((f) => ({ key: f, label: FORMAT_LABEL[f], rule: scheme.rules[f] ?? { correct: 0, wrong: 0, unattempted: 0, partial: false } }))}
             onChange={(f, patch) => {
               setSchemeId('')
               setScheme((s) => ({ ...s, id: undefined, name: 'Custom', rules: { ...s.rules, [f]: { ...(s.rules[f as QuestionFormat] ?? { correct: 4, wrong: 0, unattempted: 0, partial: false }), ...patch } } }))

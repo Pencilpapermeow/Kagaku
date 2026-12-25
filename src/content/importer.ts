@@ -5,7 +5,7 @@
 import { unzipSync, zipSync } from 'fflate'
 import { z } from 'zod'
 import { db, type MediaRow, type PackRow, type QuestionRow } from '../db/db'
-import { digestOf, touchContent } from '../engine/digest'
+import { digestOf, isProofPack, touchContent } from '../engine/digest'
 import { canonicalJson, sha256Hex } from './hash'
 import { zPack, type Pack, type Question, type Remember, type Passage, type Paper } from './schema'
 import { BASE_CHAPTERS, mergeChapters, resolveChapterId, subjectOf, type Chapter } from './syllabus'
@@ -257,6 +257,8 @@ export async function preparePack(src: PackSource, opts: { knownChapters?: Chapt
     const path = `questions[${i}]`
     const q = { ...rewrite(raw), chapter: fixChapter(raw.chapter, `${path}.chapter`) } as Question
     checkQuestion(q, path, issues)
+    // Kept apart by the pack's name: a proof elsewhere would turn up in practice and tests.
+    if ((q.format === 'proof') !== isProofPack(pack.id)) issues.push({ level: 'error', path, message: 'proofs belong in a pack whose id starts with "proof-", and such a pack holds nothing else' })
     if (q.passage && !passageIds.has(q.passage)) {
       const inDb = await db.passages.get(q.passage)
       if (!inDb) issues.push({ level: 'error', path, message: `passage "${q.passage}" not found` })

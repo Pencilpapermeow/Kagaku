@@ -39,7 +39,7 @@ export function mathProblems(src: string | undefined, opts: { latex?: boolean } 
   return out
 }
 
-const RICH_KEYS = new Set(['stem', 'text', 'solution', 'assertion', 'reason', 'body', 'note', 'condition', 'basis', 'exceptions', 'label', 'title'])
+const RICH_KEYS = new Set(['stem', 'text', 'solution', 'assertion', 'reason', 'body', 'note', 'condition', 'basis', 'exceptions', 'label', 'title', 'name', 'limits', 'answer'])
 
 /** Every problem in a pack-like object (questions, To Remember items, passages…), with its path. */
 export function packMathProblems(value: unknown, path = ''): string[] {

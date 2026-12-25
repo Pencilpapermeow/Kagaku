@@ -31,6 +31,8 @@ export function AnswerInput(p: AnswerProps) {
       return <MatchInput {...p} />
     case 'ordering':
       return <OrderInput {...p} />
+    case 'proof':
+      return null
   }
 }
 
