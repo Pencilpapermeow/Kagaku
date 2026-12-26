@@ -4971,3 +4971,166 @@ button.chapter-row {
   background: var(--surface-2);
   overflow-x: auto;
 }
+
+/* Notes of physical chemistry (made with Duet): their own boxes, on phone and iPad */
+.nhtml .wds {
+  background: #fff8e6;
+  border: 1px solid #f0d58a;
+  border-radius: 6px;
+  padding: 0.5rem 0.8rem;
+}
+.nhtml .wds > b {
+  color: #92400e;
+}
+.nhtml .wds dl {
+  margin: 0.2rem 0 0;
+}
+.nhtml .wds dt {
+  font-weight: 700;
+  margin-top: 0.35rem;
+}
+.nhtml .wds dd {
+  margin: 0;
+}
+.nhtml .joda {
+  border-left: 4px solid #0f766e;
+  background: #f1fbf9;
+  border-radius: 0 8px 8px 0;
+  padding: 0.5rem 0.9rem;
+  margin: 0.8rem 0;
+}
+.nhtml .jh {
+  color: #0f766e;
+}
+.nhtml .sir {
+  border-left: 4px solid #d9480f;
+  background: #fff7f0;
+  border-radius: 0 8px 8px 0;
+  padding: 0.5rem 0.9rem;
+  margin: 0.8rem 0;
+}
+.nhtml .meth {
+  border-left: 3px solid #a78bda;
+  padding: 1px 0 1px 13px;
+  margin: 0.8rem 0;
+}
+.nhtml .mh {
+  color: #5b21b6;
+}
+.nhtml .mini {
+  border-left: 4px solid #b7791f;
+  background: #fffdf5;
+  border-radius: 0 8px 8px 0;
+  padding: 0.4rem 0.9rem;
+  margin: 0.8rem 0;
+}
+.nhtml .mini b {
+  color: #8a5a12;
+}
+.nhtml .mini b.s-root {
+  color: #b3261e;
+}
+.nhtml .mini b.s-dest {
+  color: #15803d;
+}
+.nhtml .lstep {
+  border: 2px solid #b7791f;
+  border-radius: 10px;
+  background: #fffdf5;
+  padding: 0.5rem 0.9rem;
+  margin: 0.8rem 0;
+}
+.nhtml .lstep svg {
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+}
+.nhtml .lstep dt {
+  font-weight: 700;
+  color: #8a5a12;
+  margin-top: 0.5rem;
+}
+.nhtml .lstep dt.s-atka,
+.nhtml .lstep dt.s-root {
+  color: #b3261e;
+}
+.nhtml .lstep dt.s-tin {
+  color: #1f4fd1;
+}
+.nhtml .lstep dt.s-get,
+.nhtml .lstep dt.s-next {
+  color: #15803d;
+}
+.nhtml .lstep dd {
+  margin: 0;
+}
+.nhtml .fr {
+  display: inline-flex;
+  flex-direction: column;
+  vertical-align: middle;
+  text-align: center;
+  line-height: 1.15;
+  font-size: 0.86em;
+  margin: 1px 2px;
+  white-space: nowrap;
+}
+.nhtml .fr > span {
+  padding: 0 3px;
+}
+.nhtml .fr > span:first-child {
+  border-bottom: 1.2px solid currentColor;
+}
+.nhtml .em {
+  font-style: normal;
+  border-bottom: 1px solid currentColor;
+}
+.nhtml .tb {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95em;
+}
+.nhtml .tb th,
+.nhtml .tb td {
+  border: 1px solid #cfd6e4;
+  padding: 5px 8px;
+  text-align: left;
+}
+.nhtml .tb th {
+  background: #eef3fc;
+  color: #1f3f8f;
+}
+.nhtml .ar {
+  text-align: center;
+  font-size: 0.8em;
+  line-height: 1.1;
+}
+.nhtml .ar i {
+  display: block;
+  font-style: normal;
+  font-size: 1.7em;
+  line-height: 0.9;
+}
+.nhtml .olist {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 2px 18px;
+}
+.nhtml .pcap figcaption {
+  color: #5b21b6;
+  text-align: left;
+  margin: 0.5rem 0 0.8rem;
+}
+.nhtml svg.m,
+.nhtml .x3 img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+.nhtml .lv,
+.nhtml .lvs,
+.nhtml .x3 {
+  max-width: 100%;
+  overflow-x: auto;
+}
